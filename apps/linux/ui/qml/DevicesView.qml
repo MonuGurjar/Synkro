@@ -337,7 +337,7 @@ ScrollView {
                 spacing: 8
 
                 Label {
-                    text: "Pair by IP Address"
+                    text: "Pair by IP or Hostname"
                     color: root.textPrimary
                     font.pixelSize: 14
                     font.bold: true
@@ -349,7 +349,7 @@ ScrollView {
                     TextField {
                         id: ipField
                         Layout.fillWidth: true
-                        placeholderText: "192.168.1.50:51001"
+                        placeholderText: "192.168.1.50:51001 or host:51001"
                         color: root.textPrimary
                         background: Rectangle {
                             radius: 16

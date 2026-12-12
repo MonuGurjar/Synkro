@@ -73,7 +73,11 @@ fun DeviceDetailScreen(
 ) {
     if (peer == null) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            FilledTonalButton(onClick = onBack, shape = CircleShape) { Text("Back") }
+            FilledTonalButton(
+                onClick = onBack,
+                shape = CircleShape,
+                modifier = Modifier.synkroTapScale(),
+            ) { Text("Back") }
             Spacer(Modifier.height(12.dp))
             Text("Device not found.")
         }

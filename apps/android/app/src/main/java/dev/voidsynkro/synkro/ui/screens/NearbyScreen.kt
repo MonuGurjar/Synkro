@@ -335,6 +335,7 @@ fun NearbyScreen(
                             onClick = { if (addr != null) onPairAddr(addr) },
                             enabled = addr != null,
                             shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(enabled = addr != null),
                         ) {
                             Text("Pair")
                         }
@@ -355,7 +356,7 @@ fun NearbyScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "Pair by IP Address",
+                        text = "Pair by IP or Hostname",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -367,7 +368,7 @@ fun NearbyScreen(
                         OutlinedTextField(
                             value = manualAddr,
                             onValueChange = { manualAddr = it },
-                            placeholder = { Text("192.168.1.10:51001") },
+                            placeholder = { Text("192.168.1.10:51001 or host:51001") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f),
@@ -381,6 +382,7 @@ fun NearbyScreen(
                             },
                             enabled = manualAddr.isNotBlank(),
                             shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(enabled = manualAddr.isNotBlank()),
                         ) {
                             Icon(Icons.Rounded.AddLink, null, Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))

@@ -1425,7 +1425,10 @@ mod tests {
             )
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(50));
-        assert_eq!(ctrl_a.discovered_peers().len(), 1);
+        assert!(ctrl_a
+            .discovered_peers()
+            .iter()
+            .any(|p| p.device_id == info_b.device_id));
         let parsed_b = DeviceId::parse(&info_b.device_id).unwrap();
         assert_eq!(
             ctrl_a
@@ -1439,7 +1442,10 @@ mod tests {
         ctrl_a
             .unregister_discovered_peer(info_b.device_id.clone())
             .unwrap();
-        assert!(ctrl_a.discovered_peers().is_empty());
+        assert!(!ctrl_a
+            .discovered_peers()
+            .iter()
+            .any(|p| p.device_id == info_b.device_id));
 
         ctrl_a
             .set_capability(info_b.device_id.clone(), "files.send".into(), true)

@@ -264,6 +264,7 @@ fun OverviewScreen(
                                     onClick = onRequestPermissions,
                                     label = { Text("Alerts", maxLines = 1) },
                                     leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(16.dp)) },
+                                    modifier = Modifier.synkroTapScale(),
                                 )
                             }
                             if (!hasNotifListener) {
@@ -273,6 +274,7 @@ fun OverviewScreen(
                                     },
                                     label = { Text("Mirroring", maxLines = 1) },
                                     leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(16.dp)) },
+                                    modifier = Modifier.synkroTapScale(),
                                 )
                             }
                             if (!ignoringBattery) {
@@ -289,6 +291,7 @@ fun OverviewScreen(
                                     },
                                     label = { Text("Battery", maxLines = 1) },
                                     leadingIcon = { Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.size(16.dp)) },
+                                    modifier = Modifier.synkroTapScale(),
                                 )
                             }
                         }
@@ -422,7 +425,11 @@ fun OverviewScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        FilledTonalButton(onClick = onOpenDevices, shape = CircleShape) {
+                        FilledTonalButton(
+                            onClick = onOpenDevices,
+                            shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(),
+                        ) {
                             Icon(Icons.Rounded.Devices, null, Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
                             Text("Pair", maxLines = 1)
@@ -439,6 +446,7 @@ fun OverviewScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .synkroTapScale(enabled = peer.online)
                         .clip(RoundedCornerShape(22.dp))
                         .clickable(enabled = peer.online) { onOpenControls(peer.deviceId) },
                 ) {
@@ -507,6 +515,7 @@ fun OverviewScreen(
                         FilledTonalIconButton(
                             onClick = { onOpenControls(peer.deviceId) },
                             enabled = peer.online,
+                            modifier = Modifier.synkroTapScale(enabled = peer.online),
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = "Controls")
                         }

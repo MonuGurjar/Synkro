@@ -15,10 +15,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 
-fun Modifier.synkroTapScale(pressedScale: Float = 0.94f): Modifier = composed {
+fun Modifier.synkroTapScale(enabled: Boolean = true, pressedScale: Float = 0.94f): Modifier = composed {
     var isPressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
+        targetValue = if (enabled && isPressed) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh,
@@ -30,7 +30,8 @@ fun Modifier.synkroTapScale(pressedScale: Float = 0.94f): Modifier = composed {
             scaleX = scale
             scaleY = scale
         }
-        .pointerInput(Unit) {
+        .pointerInput(enabled) {
+            if (!enabled) return@pointerInput
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 isPressed = true

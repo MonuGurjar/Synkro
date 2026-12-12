@@ -335,6 +335,7 @@ fun FilesAndSyncScreen(
                                 },
                                 enabled = clipInput.isNotEmpty(),
                                 shape = CircleShape,
+                                modifier = Modifier.synkroTapScale(enabled = clipInput.isNotEmpty()),
                             ) {
                                 Icon(Icons.Rounded.ContentPaste, null, Modifier.size(16.dp))
                                 Spacer(Modifier.size(4.dp))
@@ -375,6 +376,7 @@ fun FilesAndSyncScreen(
                                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                                     },
                                     shape = CircleShape,
+                                    modifier = Modifier.synkroTapScale(),
                                 ) { Text("Enable") }
                             }
                         }
@@ -406,6 +408,7 @@ fun FilesAndSyncScreen(
                                 notifBody = ""
                             },
                             shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(),
                         ) {
                             Icon(Icons.Rounded.Send, null, Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))

@@ -142,6 +142,7 @@ fun ControlFlowsScreen(
                         onSaveWorkflow(json)
                     },
                     shape = CircleShape,
+                    modifier = Modifier.synkroTapScale(),
                 ) { Text("+ Flow") }
             }
         }

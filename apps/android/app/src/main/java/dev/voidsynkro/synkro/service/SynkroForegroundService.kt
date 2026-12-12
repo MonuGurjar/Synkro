@@ -457,7 +457,6 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         scope.launch {
             runCatching {
                 ctrl.revokePeer(deviceId, reason)
-                _toastEvents.tryEmit("Device trust revoked" to false)
                 refreshState()
             }.onFailure {
                 _toastEvents.tryEmit("Revoke failed: ${it.message}" to true)
@@ -522,7 +521,6 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         scope.launch {
             runCatching {
                 ctrl.broadcastNotification(appName, title, body)
-                _toastEvents.tryEmit("Notification sent" to false)
                 refreshState()
             }.onFailure {
                 _toastEvents.tryEmit("Notification failed: ${it.message}" to true)
@@ -535,7 +533,6 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         scope.launch {
             runCatching {
                 ctrl.pushClipboard(text)
-                _toastEvents.tryEmit("Clipboard pushed" to false)
                 refreshState()
             }.onFailure {
                 _toastEvents.tryEmit("Clipboard push failed: ${it.message}" to true)
@@ -556,7 +553,6 @@ class SynkroForegroundService : Service(), SynkroEventListener {
                     }
                 } ?: error("Unable to open selected file")
                 ctrl.sendFile(deviceId, tempFile.absolutePath)
-                _toastEvents.tryEmit("File offer sent: $fileName" to false)
                 refreshState()
             }.onFailure {
                 _toastEvents.tryEmit("Send file failed: ${it.message}" to true)
@@ -568,9 +564,8 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         val ctrl = controller ?: return
         scope.launch {
             runCatching {
-                val dest = ctrl.acceptTransfer(transferId, null)
+                ctrl.acceptTransfer(transferId, null)
                 _pendingFileOffers.value = _pendingFileOffers.value.filterNot { it.transferId == transferId }
-                _toastEvents.tryEmit("Receiving to $dest" to false)
                 refreshState()
             }.onFailure {
                 _toastEvents.tryEmit("Accept transfer failed: ${it.message}" to true)

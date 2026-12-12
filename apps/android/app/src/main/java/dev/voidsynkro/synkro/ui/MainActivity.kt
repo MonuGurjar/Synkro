@@ -73,6 +73,7 @@ import dev.voidsynkro.synkro.ui.screens.NearbyScreen
 import dev.voidsynkro.synkro.ui.screens.OverviewScreen
 import dev.voidsynkro.synkro.ui.theme.SynkroColors
 import dev.voidsynkro.synkro.ui.theme.SynkroTheme
+import dev.voidsynkro.synkro.ui.theme.synkroTapScale
 
 class MainActivity : ComponentActivity() {
 
@@ -286,7 +287,10 @@ fun SynkroAppShell(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showDiagnostics = !showDiagnostics }) {
+                    IconButton(
+                        onClick = { showDiagnostics = !showDiagnostics },
+                        modifier = Modifier.synkroTapScale(),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = "Diagnostics & Node Info",
@@ -463,7 +467,11 @@ fun SynkroAppShell(
                 }
             },
             confirmButton = {
-                Button(onClick = { service.clearOutgoingPairing() }, shape = CircleShape) {
+                Button(
+                    onClick = { service.clearOutgoingPairing() },
+                    shape = CircleShape,
+                    modifier = Modifier.synkroTapScale(),
+                ) {
                     Text("Done")
                 }
             },
@@ -500,12 +508,14 @@ fun SynkroAppShell(
                 Button(
                     onClick = { service.approvePairing(req.sessionId, req.shortCode) },
                     shape = CircleShape,
+                    modifier = Modifier.synkroTapScale(),
                 ) { Text("Approve") }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { service.rejectPairing(req.sessionId) },
                     shape = CircleShape,
+                    modifier = Modifier.synkroTapScale(),
                 ) { Text("Reject") }
             },
         )
@@ -538,7 +548,7 @@ fun SynkroAppShell(
                                         onClearShared()
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().synkroTapScale(),
                                 ) { Text("Send File to ${peer.displayName}") }
                             } else if (sharedText != null) {
                                 Button(
@@ -547,7 +557,7 @@ fun SynkroAppShell(
                                         onClearShared()
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().synkroTapScale(),
                                 ) { Text("Send Clipboard (${peer.displayName})") }
                                 if (sharedText.trim().startsWith("http")) {
                                     OutlinedButton(
@@ -556,7 +566,7 @@ fun SynkroAppShell(
                                             onClearShared()
                                         },
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().synkroTapScale(),
                                     ) { Text("Open URL on ${peer.displayName}") }
                                 }
                                 OutlinedButton(
@@ -565,7 +575,7 @@ fun SynkroAppShell(
                                         onClearShared()
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().synkroTapScale(),
                                 ) { Text("Type on ${peer.displayName}") }
                             }
                         }
@@ -573,7 +583,11 @@ fun SynkroAppShell(
                 }
             },
             confirmButton = {
-                OutlinedButton(onClick = onClearShared, shape = CircleShape) { Text("Close") }
+                OutlinedButton(
+                    onClick = onClearShared,
+                    shape = CircleShape,
+                    modifier = Modifier.synkroTapScale(),
+                ) { Text("Close") }
             },
         )
     }

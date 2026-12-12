@@ -46,7 +46,7 @@ cd synkro-linux-x86_64
 ```
 
 #### Android (`.apk`)
-1. Download `app-universal-release.apk` (or `app-arm64-v8a-release.apk`) from **[GitHub Releases](https://github.com/MonuGurjar/Synkro/releases/latest)**.
+1. Download `synkro-android-universal.apk` (or `synkro-android-arm64-v8a.apk`) from **[GitHub Releases](https://github.com/MonuGurjar/Synkro/releases/latest)**.
 2. Open the APK on your Android device and allow installation from your browser/file manager.
 
 ---

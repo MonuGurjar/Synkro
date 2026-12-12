@@ -1,6 +1,6 @@
 [Unit]
 Description=SYNKRO Local-First Mesh Daemon
-Documentation=https://github.com/void-synkro/void-synkro
+Documentation=https://github.com/MonuGurjar/Synkro
 After=network-online.target
 Wants=network-online.target
 

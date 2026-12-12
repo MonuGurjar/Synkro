@@ -397,7 +397,7 @@ void IpcClient::acceptTransfer(const QString &transferId, const QString &destDir
     if (!destDir.trimmed().isEmpty()) {
         params.insert(QStringLiteral("dest_dir"), destDir.trimmed());
     }
-    callRpc(QStringLiteral("accept_transfer"), params, [this, transferId](const QJsonValue &res, const QString &err) {
+    callRpc(QStringLiteral("accept_transfer"), params, [this, transferId](const QJsonValue &, const QString &err) {
         for (int i = m_pendingFileOffers.size() - 1; i >= 0; --i) {
             if (m_pendingFileOffers.at(i).toMap().value(QStringLiteral("transfer_id")).toString() == transferId) {
                 m_pendingFileOffers.removeAt(i);
@@ -407,7 +407,6 @@ void IpcClient::acceptTransfer(const QString &transferId, const QString &destDir
         if (!err.isEmpty()) {
             emit toastMessage(QStringLiteral("Accept transfer failed: %1").arg(err), true);
         } else {
-            emit toastMessage(QStringLiteral("Saving to %1").arg(res.toObject().value(QStringLiteral("dest_path")).toString()), false);
             refreshAll();
         }
     });

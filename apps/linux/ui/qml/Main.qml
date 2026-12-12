@@ -326,14 +326,14 @@ ApplicationWindow {
                         font.pixelSize: 13
                         Layout.fillWidth: true
                     }
-                    Button {
+                    SynkroButton {
                         text: "Dismiss"
-                        flat: true
-                        contentItem: Label {
-                            text: parent.text
-                            color: textMuted
-                            font.pixelSize: 12
-                        }
+                        bgColor: "transparent"
+                        textColor: textMuted
+                        fontSize: 12
+                        hPad: 10
+                        vPad: 4
+                        cornerRadius: 12
                         onClicked: root.toastText = ""
                     }
                 }

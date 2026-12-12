@@ -136,7 +136,7 @@ fun ControlPageScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, modifier = Modifier.synkroTapScale()) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text(
@@ -167,6 +167,7 @@ fun ControlPageScreen(
                                 )
                             },
                             shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(),
                         )
                     }
                 }
@@ -221,22 +222,25 @@ fun ControlPageScreen(
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.control", "previous") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
 
                             FilledIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.control", "play_pause") },
                                 enabled = enabled,
-                                modifier = Modifier.size(56.dp),
+                                modifier = Modifier.size(56.dp).synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.Rounded.PlayArrow, "Play/Pause") }
 
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.control", "stop") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.Rounded.Stop, "Stop") }
 
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.control", "next") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.Rounded.SkipNext, "Next") }
                         }
 
@@ -247,11 +251,13 @@ fun ControlPageScreen(
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.volume", "mute") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.AutoMirrored.Rounded.VolumeOff, "Mute") }
 
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.volume", "down") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, "Vol -") }
 
                             Slider(
@@ -270,6 +276,7 @@ fun ControlPageScreen(
                             FilledTonalIconButton(
                                 onClick = { onSendRemoteAction(selectedPeerId, "media.volume", "up") },
                                 enabled = enabled,
+                                modifier = Modifier.synkroTapScale(enabled = enabled),
                             ) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Vol +") }
                         }
                     }
@@ -394,7 +401,7 @@ fun ControlPageScreen(
                                 },
                                 enabled = enabled && keyText.isNotEmpty(),
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(52.dp),
+                                modifier = Modifier.height(52.dp).synkroTapScale(enabled = enabled && keyText.isNotEmpty()),
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(18.dp))
                             }
@@ -607,7 +614,7 @@ fun ControlPageScreen(
                                 onClick = { onSendRemoteAction(selectedPeerId, "system.open_url", urlText.trim()) },
                                 enabled = enabled && urlText.startsWith("http"),
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(52.dp),
+                                modifier = Modifier.height(52.dp).synkroTapScale(enabled = enabled && urlText.startsWith("http")),
                             ) {
                                 Icon(Icons.Rounded.OpenInBrowser, null, Modifier.size(18.dp))
                             }
