@@ -1044,6 +1044,7 @@ impl NetworkNode {
                 if let Ok((mut send, _recv)) = active.conn.open_bi().await {
                     let _ = send_envelope(&mut send, &revoke_env).await;
                     let _ = send.finish();
+                    tokio::time::sleep(Duration::from_millis(80)).await;
                 }
             })
             .await;

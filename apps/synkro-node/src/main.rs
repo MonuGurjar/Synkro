@@ -151,6 +151,7 @@ async fn main() -> Result<()> {
             node.set_inbound_handler(services.clone()).await;
 
             let bind_addr: SocketAddr = format!("0.0.0.0:{port}").parse()?;
+            let _ = storage.clear_revoked_devices();
             let listen_addr = node.start(bind_addr, true).await?;
             node.start_auto_reconnect_loop();
 

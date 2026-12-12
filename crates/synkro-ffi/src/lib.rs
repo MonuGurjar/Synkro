@@ -384,6 +384,7 @@ impl SynkroNodeController {
                     reason: format!("invalid listen_port: {e}"),
                 })?;
 
+        let _ = self.storage.clear_revoked_devices();
         let listen_addr = self
             .runtime
             .block_on(self.node.start(bind_addr, true))

@@ -543,6 +543,17 @@ impl Storage {
         Ok(rows > 0)
     }
 
+    pub fn clear_revoked_devices(&self) -> Result<usize> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| SynkroError::Storage("storage lock poisoned".into()))?;
+        let rows = conn
+            .execute("DELETE FROM trusted_devices WHERE status = 'revoked'", [])
+            .map_err(|e| SynkroError::Storage(e.to_string()))?;
+        Ok(rows)
+    }
+
 
     #[allow(clippy::type_complexity)]
     fn map_trusted_row(
