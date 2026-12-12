@@ -1,0 +1,35 @@
+#!/bin/sh
+# Gradle wrapper startup script for POSIX shells
+
+APP_NAME="Gradle"
+APP_BASE_NAME=${0##*/}
+
+# Resolve links: $0 may be a link
+app_path=$0
+while [ -h "$app_path" ]; do
+    ls=$(ls -ld "$app_path")
+    link=${ls#*-> }
+    case $link in
+        /*) app_path=$link ;;
+        *) app_path=$(dirname "$app_path")/$link ;;
+    esac
+done
+
+APP_HOME=$(cd "${app_path%/*}" && pwd -P) || exit
+CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+
+if [ -n "$JAVA_HOME" ]; then
+    JAVACMD=$JAVA_HOME/bin/java
+else
+    JAVACMD=java
+fi
+
+if [ ! -f "$CLASSPATH" ]; then
+    echo "gradle-wrapper.jar not found at $CLASSPATH." >&2
+    echo "Run 'gradle wrapper --gradle-version 8.10.2' or open apps/android in Android Studio." >&2
+    exit 1
+fi
+
+exec "$JAVACMD" $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS \
+    -classpath "$CLASSPATH" \
+    org.gradle.wrapper.GradleWrapperMain "$@"

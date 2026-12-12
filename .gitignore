@@ -1,0 +1,32 @@
+/target/
+**/*.rs.bk
+*.db
+*.db-shm
+*.db-wal
+*.key
+.DS_Store
+.idea/
+.vscode/
+
+# Qt6 / qmake6 build artifacts
+apps/linux/ui/*.o
+apps/linux/ui/moc_*
+apps/linux/ui/qrc_*
+apps/linux/ui/Makefile
+apps/linux/ui/.qmake.stash
+apps/linux/ui/synkro-ui
+
+# Android Gradle / NDK build artifacts
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+apps/android/app/src/main/jniLibs/
+
+*.jks
+*.pkg.tar.zst
+*.tar.gz
+*.apk
+/dist/
+apps/linux/packaging/pkg/
+apps/linux/packaging/src/

@@ -1,0 +1,22 @@
+[package]
+name = "synkro-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-discovery = { path = "../synkro-discovery" }
+synkro-events = { path = "../synkro-events" }
+synkro-network = { path = "../synkro-network" }
+synkro-storage = { path = "../synkro-storage" }
+synkro-automation = { path = "../synkro-automation" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+synkro-identity = { path = "../synkro-identity" }
+synkro-security = { path = "../synkro-security" }

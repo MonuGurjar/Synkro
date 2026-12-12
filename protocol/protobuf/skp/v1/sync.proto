@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message ClipboardUpdate {
+  string origin_device_id = 1;
+  string update_id = 2;
+  string text = 3;
+  uint64 timestamp_ms = 4;
+}
+
+message NotificationEvent {
+  string notification_id = 1;
+  string app_name = 2;
+  string title = 3;
+  string body = 4;
+  uint64 timestamp_ms = 5;
+}

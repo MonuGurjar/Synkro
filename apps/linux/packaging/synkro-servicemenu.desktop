@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=sendFile;sendClipboard;
+X-KDE-Priority=TopLevel
+X-KDE-Submenu=SYNKRO
+Icon=synkro
+
+[Desktop Action sendFile]
+Name=Send File to Device...
+Icon=synkro
+Exec=/home/unknown-kernel/.local/bin/synkro-send file %F
+
+[Desktop Action sendClipboard]
+Name=Send Clipboard / Text to Device...
+Icon=synkro
+Exec=/home/unknown-kernel/.local/bin/synkro-send clip

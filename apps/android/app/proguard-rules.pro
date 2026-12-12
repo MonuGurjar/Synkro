@@ -1,0 +1,3 @@
+-keep class uniffi.synkro_ffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**

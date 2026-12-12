@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message FileOffer {
+  string transfer_id = 1;
+  string file_name = 2;
+  uint64 total_bytes = 3;
+  string sha256_hex = 4;
+  uint32 chunk_size = 5;
+}
+
+message FileAccept {
+  string transfer_id = 1;
+  uint64 resume_offset = 2;
+}
+
+message FileReject {
+  string transfer_id = 1;
+  string reason = 2;
+}
+
+message FileChunk {
+  string transfer_id = 1;
+  uint64 offset = 2;
+  bytes data = 3;
+  bool is_last = 4;
+}
+
+message FileComplete {
+  string transfer_id = 1;
+  bool ok = 2;
+  string sha256_hex = 3;
+  string error = 4;
+}

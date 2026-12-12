@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SYNKRO
+Comment=Local-first cross-platform device orchestration
+Exec=synkro-ui
+Icon=synkro
+Terminal=false
+Categories=Network;Utility;
+Keywords=synkro;mesh;sync;devices;

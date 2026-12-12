@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message PairRequest {
+  string session_id = 1;
+  string initiator_device_id = 2;
+  string initiator_display_name = 3;
+  string initiator_platform = 4;
+  bytes initiator_public_key = 5;
+  bytes initiator_nonce = 6;
+  repeated string requested_capabilities = 7;
+  uint64 expires_at_ms = 8;
+}
+
+message PairChallenge {
+  string session_id = 1;
+  string responder_device_id = 2;
+  string responder_display_name = 3;
+  string responder_platform = 4;
+  bytes responder_public_key = 5;
+  bytes responder_nonce = 6;
+  uint64 expires_at_ms = 7;
+}
+
+message PairVerify {
+  string session_id = 1;
+  string initiator_device_id = 2;
+  bytes transcript_signature = 3;
+}
+
+message PairResponse {
+  string session_id = 1;
+  bool accepted = 2;
+  string responder_device_id = 3;
+  repeated string granted_capabilities = 4;
+  bytes transcript_signature = 5;
+  string reason = 6;
+}
+
+message PairRevoke {
+  string revoker_device_id = 1;
+  string target_device_id = 2;
+  string reason = 3;
+  uint64 revoked_at_ms = 4;
+}

@@ -1,0 +1,18 @@
+[package]
+name = "synkro-network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-protocol = { path = "../synkro-protocol" }
+synkro-identity = { path = "../synkro-identity" }
+synkro-storage = { path = "../synkro-storage" }
+synkro-security = { path = "../synkro-security" }
+synkro-events = { path = "../synkro-events" }
+quinn = { workspace = true }
+rustls = { workspace = true }
+tokio = { workspace = true }
+rand = { workspace = true }
+tracing = { workspace = true }

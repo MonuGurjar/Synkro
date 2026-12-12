@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message RemoteActionRequest {
+  string request_id = 1;
+  string action_type = 2;
+  string target_arg = 3;
+  string nonce = 4;
+  uint64 expires_at_ms = 5;
+}
+
+message RemoteActionResponse {
+  string request_id = 1;
+  bool ok = 2;
+  string message = 3;
+}

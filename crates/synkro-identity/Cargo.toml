@@ -1,0 +1,15 @@
+[package]
+name = "synkro-identity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+zeroize = { workspace = true }
+rcgen = { workspace = true }
+x509-parser = { workspace = true }

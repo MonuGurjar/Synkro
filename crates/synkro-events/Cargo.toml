@@ -1,0 +1,10 @@
+[package]
+name = "synkro-events"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+tokio = { workspace = true }
+serde = { workspace = true }

@@ -1,0 +1,18 @@
+[package]
+name = "synkro-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-protocol = { path = "../synkro-protocol" }
+synkro-storage = { path = "../synkro-storage" }
+synkro-security = { path = "../synkro-security" }
+synkro-events = { path = "../synkro-events" }
+synkro-network = { path = "../synkro-network" }
+tokio = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }

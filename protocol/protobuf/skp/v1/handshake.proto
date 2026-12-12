@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message Hello {
+  uint32 min_protocol_version = 1;
+  uint32 max_protocol_version = 2;
+  string device_id = 3;
+  string display_name = 4;
+  string platform = 5;
+  string app_version = 6;
+  repeated string supported_capabilities = 7;
+}
+
+message HelloAck {
+  bool accepted = 1;
+  uint32 negotiated_version = 2;
+  string device_id = 3;
+  string display_name = 4;
+  string platform = 5;
+  string app_version = 6;
+  repeated string supported_capabilities = 7;
+  string error_reason = 8;
+}

@@ -1,0 +1,11 @@
+[package]
+name = "synkro-discovery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-events = { path = "../synkro-events" }
+mdns-sd = { workspace = true }
+tokio = { workspace = true }

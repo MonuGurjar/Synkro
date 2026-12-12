@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/SynkroButton.qml</file>
+        <file>qml/OverviewView.qml</file>
+        <file>qml/NearbyView.qml</file>
+        <file>qml/TransfersView.qml</file>
+        <file>qml/SyncView.qml</file>
+        <file>qml/ControlView.qml</file>
+        <file>qml/AutomationView.qml</file>
+        <file>qml/DevicesView.qml</file>
+        <file>qml/DiagnosticsView.qml</file>
+    </qresource>
+</RCC>

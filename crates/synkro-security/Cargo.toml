@@ -1,0 +1,16 @@
+[package]
+name = "synkro-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-protocol = { path = "../synkro-protocol" }
+synkro-identity = { path = "../synkro-identity" }
+synkro-storage = { path = "../synkro-storage" }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }

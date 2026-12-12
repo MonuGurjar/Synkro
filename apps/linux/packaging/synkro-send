@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+import getpass
+import json
+import os
+import socket
+import subprocess
+import sys
+
+
+def find_socket() -> str:
+    env_sock = os.environ.get("SYNKRO_IPC_SOCKET")
+    if env_sock and os.path.exists(env_sock):
+        return env_sock
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    user_sock = os.path.join(runtime_dir, "synkro.sock")
+    if os.path.exists(user_sock):
+        return user_sock
+    sys_sock = f"/tmp/synkro-{getpass.getuser()}.sock"
+    if os.path.exists(sys_sock):
+        return sys_sock
+    return user_sock
+
+
+def rpc(method: str, params: dict | None = None) -> dict:
+    sock_path = find_socket()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect(sock_path)
+        req = {"id": 1, "method": method, "params": params or {}}
+        s.sendall((json.dumps(req) + "\n").encode("utf-8"))
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        resp = json.loads(buf.decode("utf-8"))
+        if "error" in resp and resp["error"]:
+            raise RuntimeError(resp["error"].get("message", str(resp["error"])))
+        return resp.get("result", {})
+
+
+def notify(title: str, msg: str) -> None:
+    subprocess.run(["kdialog", "--title", title, "--passivepopup", msg, "4"], check=False)
+
+
+def pick_peer() -> tuple[str, str] | None:
+    res_peers = rpc("trusted_peers")
+    peers = res_peers if isinstance(res_peers, list) else res_peers.get("peers", [])
+    trusted = [p for p in peers if p.get("status") == "trusted"]
+    trusted.sort(key=lambda p: (not p.get("online", False), p.get("display_name", "")))
+    if not trusted:
+        notify("SYNKRO", "No paired devices found.")
+        return None
+    if len(trusted) == 1:
+        p = trusted[0]
+        return p["device_id"], p.get("display_name", "Device")
+
+    args = ["kdialog", "--title", "SYNKRO — Select Device", "--menu", "Choose target device:"]
+    for p in trusted:
+        status = "Online" if p.get("online") else "Offline"
+        args.extend([p["device_id"], f"{p.get('display_name', 'Device')} ({status})"])
+    res = subprocess.run(args, capture_output=True, text=True)
+    if res.returncode != 0:
+        return None
+    chosen_id = res.stdout.strip()
+    for p in trusted:
+        if p["device_id"] == chosen_id:
+            return chosen_id, p.get("display_name", "Device")
+    return None
+
+
+def get_clipboard() -> str:
+    for cmd in (["wl-paste", "--no-newline"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=2)
+            if r.returncode == 0 and r.stdout:
+                return r.stdout
+        except FileNotFoundError:
+            continue
+    return ""
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: synkro-send <file|clip|open-url> [args...]")
+        return 1
+
+    mode = sys.argv[1]
+    try:
+        if mode == "file":
+            paths = [os.path.abspath(p) for p in sys.argv[2:] if os.path.isfile(p)]
+            if not paths:
+                notify("SYNKRO", "Please select a valid file.")
+                return 1
+            peer = pick_peer()
+            if not peer:
+                return 0
+            peer_id, peer_name = peer
+            for p in paths:
+                rpc("send_file", {"device_id": peer_id, "file_path": p})
+            notify("SYNKRO", f"Sent {len(paths)} file(s) to {peer_name}")
+
+        elif mode in ("clip", "text"):
+            text = " ".join(sys.argv[2:]).strip() if len(sys.argv) > 2 else get_clipboard().strip()
+            if not text:
+                res = subprocess.run(
+                    ["kdialog", "--title", "SYNKRO — Send Text", "--inputbox", "Enter text or URL to send:"],
+                    capture_output=True, text=True
+                )
+                if res.returncode != 0 or not res.stdout.strip():
+                    return 0
+                text = res.stdout.strip()
+
+            peer = pick_peer()
+            if not peer:
+                return 0
+            peer_id, peer_name = peer
+
+            menu = [
+                "kdialog", "--title", f"SYNKRO — {peer_name}", "--menu", "Choose action:",
+                "clip", f"Send to Clipboard ({peer_name})",
+                "type", f"Type Text on {peer_name}",
+            ]
+            if text.startswith("http://") or text.startswith("https://"):
+                menu.extend(["url", f"Open URL in {peer_name}"])
+
+            act_res = subprocess.run(menu, capture_output=True, text=True)
+            if act_res.returncode != 0:
+                return 0
+            act = act_res.stdout.strip()
+            if act == "clip":
+                rpc("push_clipboard", {"text": text})
+                notify("SYNKRO", f"Clipboard sent to {peer_name}")
+            elif act == "url":
+                rpc("send_remote_action", {"device_id": peer_id, "action_type": "system.open_url", "target_arg": text})
+                notify("SYNKRO", f"Opened URL on {peer_name}")
+            elif act == "type":
+                rpc("send_remote_action", {"device_id": peer_id, "action_type": "input.key_text", "target_arg": text})
+                notify("SYNKRO", f"Typed text on {peer_name}")
+
+        elif mode == "open-url" and len(sys.argv) > 2:
+            url = sys.argv[2].strip()
+            peer = pick_peer()
+            if not peer:
+                return 0
+            peer_id, peer_name = peer
+            rpc("send_remote_action", {"device_id": peer_id, "action_type": "system.open_url", "target_arg": url})
+            notify("SYNKRO", f"Opened on {peer_name}")
+    except Exception as exc:
+        notify("SYNKRO Error", str(exc))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

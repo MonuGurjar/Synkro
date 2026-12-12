@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package skp.v1;
+
+message Ping {
+  uint64 sequence = 1;
+  uint64 sent_at_ms = 2;
+}
+
+message Pong {
+  uint64 sequence = 1;
+  uint64 echoed_sent_at_ms = 2;
+  uint64 responded_at_ms = 3;
+}
+
+enum Availability {
+  AVAILABILITY_UNSPECIFIED = 0;
+  AVAILABILITY_ONLINE = 1;
+  AVAILABILITY_BUSY = 2;
+  AVAILABILITY_AWAY = 3;
+  AVAILABILITY_OFFLINE = 4;
+}
+
+message DeviceStatus {
+  string device_id = 1;
+  Availability availability = 2;
+  string platform = 3;
+  string app_version = 4;
+  repeated string capabilities = 5;
+  int32 battery_percent = 6;
+  bool is_charging = 7;
+  string network_type = 8;
+}

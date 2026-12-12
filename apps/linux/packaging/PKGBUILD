@@ -1,0 +1,37 @@
+# Maintainer: MonuGurjar <https://github.com/MonuGurjar/Synkro>
+pkgname=synkro
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Local-first & internet-ready cross-platform device orchestration and mesh sync"
+arch=('x86_64')
+url="https://github.com/MonuGurjar/Synkro"
+license=('Apache-2.0')
+depends=('qt6-base' 'qt6-declarative' 'qt6-quickcontrols2' 'openssl')
+makedepends=('rust' 'cargo' 'protobuf' 'qt6-base' 'qt6-declarative')
+options=('!debug' '!lto')
+
+build() {
+  local root_dir
+  root_dir="$(cd "$startdir/../../.." && pwd)"
+  cd "$root_dir"
+  cargo build --release -p synkro-node -p synkro-relay
+  cd "$root_dir/apps/linux/ui"
+  qmake6
+  make -j"$(nproc)"
+}
+
+package() {
+  local root_dir
+  root_dir="$(cd "$startdir/../../.." && pwd)"
+  install -Dm755 "$root_dir/target/release/synkro-node" "$pkgdir/usr/bin/synkro-node"
+  install -Dm755 "$root_dir/target/release/synkro-relay" "$pkgdir/usr/bin/synkro-relay"
+  install -Dm755 "$root_dir/apps/linux/ui/synkro-ui" "$pkgdir/usr/bin/synkro-ui"
+  install -Dm755 "$root_dir/apps/linux/packaging/synkro-send" "$pkgdir/usr/bin/synkro-send"
+
+  install -Dm644 "$root_dir/apps/linux/packaging/synkro-ui.desktop" "$pkgdir/usr/share/applications/synkro-ui.desktop"
+  install -Dm644 "$root_dir/apps/linux/packaging/synkro.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/synkro.png"
+  install -Dm644 "$root_dir/apps/linux/packaging/synkro-servicemenu.desktop" "$pkgdir/usr/share/kio/servicemenus/synkro-servicemenu.desktop"
+
+  install -Dm644 "$root_dir/apps/linux/packaging/synkro.service" "$pkgdir/usr/lib/systemd/user/synkro.service"
+  sed -i 's|%h/.local/bin/synkro-node|/usr/bin/synkro-node|' "$pkgdir/usr/lib/systemd/user/synkro.service"
+}

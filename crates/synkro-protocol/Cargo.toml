@@ -1,0 +1,14 @@
+[package]
+name = "synkro-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+prost = { workspace = true }
+rand = { workspace = true }
+uuid = { workspace = true }
+
+[build-dependencies]
+prost-build = { workspace = true }

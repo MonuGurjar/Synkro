@@ -1,0 +1,16 @@
+[Unit]
+Description=SYNKRO Local-First Mesh Daemon for %i
+Documentation=https://github.com/void-synkro/void-synkro
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+Environment=RUST_LOG=info
+ExecStart=/usr/local/bin/synkro-node daemon --data-dir /home/%i/.local/share/synkro --name %H --port 51001 --ipc-socket /tmp/synkro-%i.sock --headless
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

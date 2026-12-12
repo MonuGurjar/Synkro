@@ -1,0 +1,28 @@
+[package]
+name = "synkro-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "synkro_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+synkro-core = { path = "../synkro-core" }
+synkro-discovery = { path = "../synkro-discovery" }
+synkro-events = { path = "../synkro-events" }
+synkro-identity = { path = "../synkro-identity" }
+synkro-network = { path = "../synkro-network" }
+synkro-security = { path = "../synkro-security" }
+synkro-storage = { path = "../synkro-storage" }
+synkro-automation = { path = "../synkro-automation" }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uniffi = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

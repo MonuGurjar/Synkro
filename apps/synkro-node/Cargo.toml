@@ -1,0 +1,23 @@
+[package]
+name = "synkro-node"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+synkro-core = { path = "../../crates/synkro-core" }
+synkro-identity = { path = "../../crates/synkro-identity" }
+synkro-storage = { path = "../../crates/synkro-storage" }
+synkro-security = { path = "../../crates/synkro-security" }
+synkro-discovery = { path = "../../crates/synkro-discovery" }
+synkro-events = { path = "../../crates/synkro-events" }
+synkro-network = { path = "../../crates/synkro-network" }
+synkro-control = { path = "../../crates/synkro-control" }
+synkro-automation = { path = "../../crates/synkro-automation" }
+synkro-ipc = { path = "../../crates/synkro-ipc" }
+serde_json = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }

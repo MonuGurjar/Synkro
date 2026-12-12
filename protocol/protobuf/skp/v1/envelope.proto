@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package skp.v1;
+
+import "skp/v1/error.proto";
+import "skp/v1/handshake.proto";
+import "skp/v1/pairing.proto";
+import "skp/v1/status.proto";
+import "skp/v1/files.proto";
+import "skp/v1/sync.proto";
+import "skp/v1/control.proto";
+
+message Envelope {
+  uint32 protocol_version = 1;
+  string message_id = 2;
+  string correlation_id = 3;
+  string source_device_id = 4;
+  string destination_device_id = 5;
+  uint64 created_at_ms = 6;
+  uint64 expires_at_ms = 7;
+  bytes nonce = 8;
+
+  oneof payload {
+    Hello hello = 10;
+    HelloAck hello_ack = 11;
+    PairRequest pair_request = 12;
+    PairChallenge pair_challenge = 13;
+    PairVerify pair_verify = 14;
+    PairResponse pair_response = 15;
+    PairRevoke pair_revoke = 16;
+    Ping ping = 17;
+    Pong pong = 18;
+    DeviceStatus device_status = 19;
+    ErrorResponse error_response = 20;
+    FileOffer file_offer = 21;
+    FileAccept file_accept = 22;
+    FileReject file_reject = 23;
+    FileChunk file_chunk = 24;
+    FileComplete file_complete = 25;
+    ClipboardUpdate clipboard_update = 26;
+    NotificationEvent notification_event = 27;
+    RemoteActionRequest remote_action_request = 28;
+    RemoteActionResponse remote_action_response = 29;
+  }
+}
