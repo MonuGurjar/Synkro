@@ -664,19 +664,32 @@ fn collect_linux_telemetry() -> String {
 }
 
 struct LinuxControlExecutor {
-    vinput: Option<uinput::VirtualInput>,
+    vinput: std::sync::Mutex<Option<uinput::VirtualInput>>,
 }
 
 impl LinuxControlExecutor {
     fn new() -> Self {
         Self {
-            vinput: uinput::VirtualInput::open(),
+            vinput: std::sync::Mutex::new(uinput::VirtualInput::open()),
         }
+    }
+
+    fn with_vinput(&self, f: impl FnOnce(&uinput::VirtualInput) -> bool) -> bool {
+        let Ok(mut guard) = self.vinput.lock() else {
+            return false;
+        };
+        if guard.is_none() {
+            *guard = uinput::VirtualInput::open();
+        }
+        guard.as_ref().map(f).unwrap_or(false)
     }
 }
 
 impl RemoteActionExecutor for LinuxControlExecutor {
     fn execute(&self, action_type: &str, target_arg: &str) -> synkro_core::Result<String> {
+        if std::env::var_os("DISPLAY").is_none() || std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            ensure_session_env();
+        }
         let arg = target_arg.trim();
         match action_type {
             "system.lock" => {
@@ -863,12 +876,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                     .map(|s| s.success())
                     .unwrap_or(false);
                 if !ok {
-                    if !self
-                        .vinput
-                        .as_ref()
-                        .map(|v| v.key_press_name(x_key))
-                        .unwrap_or(false)
-                    {
+                    if !self.with_vinput(|v| v.key_press_name(x_key)) {
                         let _ = Command::new("xdotool").args(["key", x_key]).spawn();
                     }
                 }
@@ -952,12 +960,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                 let (dx_s, dy_s) = (parts[0].trim(), parts[1].trim());
                 let dx = dx_s.parse::<i32>().unwrap_or(0);
                 let dy = dy_s.parse::<i32>().unwrap_or(0);
-                if !self
-                    .vinput
-                    .as_ref()
-                    .map(|v| v.move_rel(dx, dy))
-                    .unwrap_or(false)
-                {
+                if !self.with_vinput(|v| v.move_rel(dx, dy)) {
                     let _ = Command::new("xdotool")
                         .args(["mousemove_relative", "--", dx_s, dy_s])
                         .spawn();
@@ -971,12 +974,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                     "double" => (uinput::BTN_LEFT, true),
                     _ => (uinput::BTN_LEFT, false),
                 };
-                if !self
-                    .vinput
-                    .as_ref()
-                    .map(|v| v.click(btn, dbl))
-                    .unwrap_or(false)
-                {
+                if !self.with_vinput(|v| v.click(btn, dbl)) {
                     let args: &[&str] = match arg {
                         "right" => &["click", "3"],
                         "middle" => &["click", "2"],
@@ -988,12 +986,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                 Ok(format!("mouse click {arg}"))
             }
             "input.mouse_scroll" => {
-                if !self
-                    .vinput
-                    .as_ref()
-                    .map(|v| v.scroll(arg))
-                    .unwrap_or(false)
-                {
+                if !self.with_vinput(|v| v.scroll(arg)) {
                     let btn = match arg {
                         "up" => "4",
                         "down" => "5",
@@ -1006,12 +999,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                 Ok(format!("mouse scroll {arg}"))
             }
             "input.key_text" => {
-                if !self
-                    .vinput
-                    .as_ref()
-                    .map(|v| v.type_text(target_arg))
-                    .unwrap_or(false)
-                {
+                if !self.with_vinput(|v| v.type_text(target_arg)) {
                     let _ = Command::new("xdotool")
                         .args(["type", "--clearmodifiers", "--", target_arg])
                         .spawn();
@@ -1019,12 +1007,7 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                 Ok("text typed".into())
             }
             "input.key_press" => {
-                if !self
-                    .vinput
-                    .as_ref()
-                    .map(|v| v.key_press_name(arg))
-                    .unwrap_or(false)
-                {
+                if !self.with_vinput(|v| v.key_press_name(arg)) {
                     let _ = Command::new("xdotool")
                         .args(["key", "--clearmodifiers", arg])
                         .spawn();
@@ -1039,19 +1022,27 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                 }
                 match arg {
                     "browser" => {
-                        let _ = Command::new("xdg-open").arg("https://").spawn();
+                        let _ = Command::new("xdg-open")
+                            .arg("https://www.google.com")
+                            .spawn()
+                            .or_else(|_| Command::new("firedragon").spawn())
+                            .or_else(|_| Command::new("firefox").spawn())
+                            .or_else(|_| Command::new("chromium").spawn());
                     }
                     "files" => {
                         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
-                        let _ = Command::new("xdg-open").arg(home).spawn();
+                        let _ = Command::new("xdg-open")
+                            .arg(&home)
+                            .spawn()
+                            .or_else(|_| Command::new("dolphin").arg(&home).spawn());
                     }
                     "terminal" => {
-                        let _ = Command::new("x-terminal-emulator")
+                        let _ = Command::new("konsole")
                             .spawn()
-                            .or_else(|_| Command::new("konsole").spawn())
                             .or_else(|_| Command::new("gnome-terminal").spawn())
                             .or_else(|_| Command::new("kitty").spawn())
-                            .or_else(|_| Command::new("alacritty").spawn());
+                            .or_else(|_| Command::new("alacritty").spawn())
+                            .or_else(|_| Command::new("x-terminal-emulator").spawn());
                     }
                     "calculator" => {
                         let _ = Command::new("gnome-calculator")

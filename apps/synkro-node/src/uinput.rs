@@ -137,43 +137,17 @@ struct InputEvent {
 }
 
 pub struct VirtualInput {
-    file: Mutex<File>,
+    mouse: Mutex<File>,
+    keyboard: Mutex<File>,
 }
 
 impl VirtualInput {
-    pub fn open() -> Option<Self> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .open("/dev/uinput")
-            .ok()?;
+    fn create_device(name: &[u8], setup: impl FnOnce(libc::c_int) -> bool) -> Option<File> {
+        let mut file = OpenOptions::new().write(true).open("/dev/uinput").ok()?;
         let fd = file.as_raw_fd();
-
-        unsafe {
-            if libc::ioctl(fd, UI_SET_EVBIT, EV_KEY as libc::c_int) < 0 {
-                return None;
-            }
-            if libc::ioctl(fd, UI_SET_EVBIT, EV_REL as libc::c_int) < 0 {
-                return None;
-            }
-            for rel in [REL_X, REL_Y, REL_WHEEL, REL_HWHEEL] {
-                if libc::ioctl(fd, UI_SET_RELBIT, rel as libc::c_int) < 0 {
-                    return None;
-                }
-            }
-            for btn in [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE] {
-                if libc::ioctl(fd, UI_SET_KEYBIT, btn as libc::c_int) < 0 {
-                    return None;
-                }
-            }
-            // Enable standard keyboard keys + media keys
-            for code in 1..=127u16 {
-                let _ = libc::ioctl(fd, UI_SET_KEYBIT, code as libc::c_int);
-            }
-            for code in [KEY_NEXTSONG, KEY_PLAYPAUSE, KEY_PREVIOUSSONG, KEY_STOPCD] {
-                let _ = libc::ioctl(fd, UI_SET_KEYBIT, code as libc::c_int);
-            }
+        if !setup(fd) {
+            return None;
         }
-
         let mut dev = UinputUserDev {
             name: [0; 80],
             id_bustype: 0x03, // BUS_USB
@@ -186,8 +160,8 @@ impl VirtualInput {
             absfuzz: [0; 64],
             absflat: [0; 64],
         };
-        let label = b"SYNKRO Virtual Input";
-        dev.name[..label.len()].copy_from_slice(label);
+        let len = name.len().min(79);
+        dev.name[..len].copy_from_slice(&name[..len]);
 
         let dev_bytes = unsafe {
             std::slice::from_raw_parts(
@@ -203,15 +177,53 @@ impl VirtualInput {
                 return None;
             }
         }
-        // Give udev/compositor a brief moment to register the virtual input device
+        Some(file)
+    }
+
+    pub fn open() -> Option<Self> {
+        let mouse = Self::create_device(b"SYNKRO Virtual Mouse", |fd| unsafe {
+            if libc::ioctl(fd, UI_SET_EVBIT, EV_KEY as libc::c_int) < 0 {
+                return false;
+            }
+            if libc::ioctl(fd, UI_SET_EVBIT, EV_REL as libc::c_int) < 0 {
+                return false;
+            }
+            for rel in [REL_X, REL_Y, REL_WHEEL, REL_HWHEEL] {
+                if libc::ioctl(fd, UI_SET_RELBIT, rel as libc::c_int) < 0 {
+                    return false;
+                }
+            }
+            for btn in [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE] {
+                if libc::ioctl(fd, UI_SET_KEYBIT, btn as libc::c_int) < 0 {
+                    return false;
+                }
+            }
+            true
+        })?;
+
+        let keyboard = Self::create_device(b"SYNKRO Virtual Keyboard", |fd| unsafe {
+            if libc::ioctl(fd, UI_SET_EVBIT, EV_KEY as libc::c_int) < 0 {
+                return false;
+            }
+            for code in 1..=127u16 {
+                let _ = libc::ioctl(fd, UI_SET_KEYBIT, code as libc::c_int);
+            }
+            for code in [KEY_NEXTSONG, KEY_PLAYPAUSE, KEY_PREVIOUSSONG, KEY_STOPCD] {
+                let _ = libc::ioctl(fd, UI_SET_KEYBIT, code as libc::c_int);
+            }
+            true
+        })?;
+
+        // Give udev/compositor a brief moment to register the virtual input devices
         thread::sleep(Duration::from_millis(80));
         Some(Self {
-            file: Mutex::new(file),
+            mouse: Mutex::new(mouse),
+            keyboard: Mutex::new(keyboard),
         })
     }
 
-    fn emit(&self, type_: u16, code: u16, value: i32) -> bool {
-        let Ok(mut f) = self.file.lock() else {
+    fn emit_mouse(&self, type_: u16, code: u16, value: i32) -> bool {
+        let Ok(mut f) = self.mouse.lock() else {
             return false;
         };
         Self::write_event(&mut f, type_, code, value)
@@ -236,7 +248,7 @@ impl VirtualInput {
     }
 
     pub fn move_rel(&self, dx: i32, dy: i32) -> bool {
-        let Ok(mut f) = self.file.lock() else {
+        let Ok(mut f) = self.mouse.lock() else {
             return false;
         };
         let mut ok = true;
@@ -252,7 +264,7 @@ impl VirtualInput {
     pub fn click(&self, button: u16, double: bool) -> bool {
         let count = if double { 2 } else { 1 };
         for i in 0..count {
-            if !self.emit(EV_KEY, button, 1) || !self.emit(EV_KEY, button, 0) {
+            if !self.emit_mouse(EV_KEY, button, 1) || !self.emit_mouse(EV_KEY, button, 0) {
                 return false;
             }
             if double && i == 0 {
@@ -264,16 +276,16 @@ impl VirtualInput {
 
     pub fn scroll(&self, direction: &str) -> bool {
         match direction {
-            "up" => self.emit(EV_REL, REL_WHEEL, 1),
-            "down" => self.emit(EV_REL, REL_WHEEL, -1),
-            "left" => self.emit(EV_REL, REL_HWHEEL, -1),
-            "right" => self.emit(EV_REL, REL_HWHEEL, 1),
-            _ => self.emit(EV_REL, REL_WHEEL, -1),
+            "up" => self.emit_mouse(EV_REL, REL_WHEEL, 1),
+            "down" => self.emit_mouse(EV_REL, REL_WHEEL, -1),
+            "left" => self.emit_mouse(EV_REL, REL_HWHEEL, -1),
+            "right" => self.emit_mouse(EV_REL, REL_HWHEEL, 1),
+            _ => self.emit_mouse(EV_REL, REL_WHEEL, -1),
         }
     }
 
     pub fn key_tap(&self, code: u16, shift: bool) -> bool {
-        let Ok(mut f) = self.file.lock() else {
+        let Ok(mut f) = self.keyboard.lock() else {
             return false;
         };
         let mut ok = true;
@@ -313,7 +325,12 @@ impl VirtualInput {
 
 impl Drop for VirtualInput {
     fn drop(&mut self) {
-        if let Ok(f) = self.file.lock() {
+        if let Ok(f) = self.mouse.lock() {
+            unsafe {
+                let _ = libc::ioctl(f.as_raw_fd(), UI_DEV_DESTROY);
+            }
+        }
+        if let Ok(f) = self.keyboard.lock() {
             unsafe {
                 let _ = libc::ioctl(f.as_raw_fd(), UI_DEV_DESTROY);
             }
