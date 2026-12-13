@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use synkro_core::{DeviceId, Result, SynkroError};
+use synkro_identity::DeviceIdentity;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, Mutex, Notify, RwLock};
 use tokio_tungstenite::tungstenite::Message;
@@ -15,6 +16,8 @@ const PKT_PING: u8 = 0x03;
 const PKT_DATA: u8 = 0x04;
 const PKT_DELIVER: u8 = 0x05;
 const PKT_PONG: u8 = 0x06;
+const PKT_CHALLENGE: u8 = 0x07;
+const PKT_REGISTER_SIGNED: u8 = 0x08;
 
 const REGISTRATION_TTL: Duration = Duration::from_secs(90);
 
@@ -169,6 +172,7 @@ impl RelayServer {
 /// (`wss://`/`ws://`, e.g. Render `server/`) or legacy UDP `RelayServer`
 /// while preserving 100% end-to-end mTLS between peers.
 pub struct RelayClient {
+    identity: Arc<DeviceIdentity>,
     local_id_bytes: [u8; 32],
     local_quic_addr: SocketAddr,
     relay_sock: Arc<UdpSocket>,
@@ -179,12 +183,16 @@ pub struct RelayClient {
 }
 
 impl RelayClient {
-    pub async fn new(local_id: &DeviceId, local_quic_addr: SocketAddr) -> Result<Arc<Self>> {
-        let local_id_bytes = device_id_to_bytes(local_id)?;
+    pub async fn new(
+        identity: Arc<DeviceIdentity>,
+        local_quic_addr: SocketAddr,
+    ) -> Result<Arc<Self>> {
+        let local_id_bytes = device_id_to_bytes(identity.device_id())?;
         let relay_sock = UdpSocket::bind("0.0.0.0:0")
             .await
             .map_err(|e| SynkroError::Network(format!("relay client bind failed: {e}")))?;
         let client = Arc::new(Self {
+            identity,
             local_id_bytes,
             local_quic_addr,
             relay_sock: Arc::new(relay_sock),
@@ -341,18 +349,7 @@ impl RelayClient {
                     info!(url = %ws_url, "connected to WebSocket relay");
                     let (mut ws_sink, mut ws_recv) = ws_stream.split();
                     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(256);
-
-                    // Register immediately
-                    let mut reg_pkt = Vec::with_capacity(33);
-                    reg_pkt.push(PKT_REGISTER);
-                    reg_pkt.extend_from_slice(&self.local_id_bytes);
-                    if let Err(e) = ws_sink.send(Message::Binary(reg_pkt.into())).await {
-                        warn!("ws relay initial register failed: {e}");
-                        tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
-                        continue;
-                    }
-
-                    *self.ws_tx.write().await = Some(tx);
+                    let mut authenticated = false;
                     let mut keepalive = tokio::time::interval(Duration::from_secs(20));
 
                     loop {
@@ -362,7 +359,7 @@ impl RelayClient {
                                 break;
                             }
                             _ = keepalive.tick() => {
-                                if ws_sink.send(Message::Binary(vec![PKT_PING].into())).await.is_err() {
+                                if authenticated && ws_sink.send(Message::Binary(vec![PKT_PING].into())).await.is_err() {
                                     break;
                                 }
                             }
@@ -379,7 +376,26 @@ impl RelayClient {
                             maybe_in = ws_recv.next() => {
                                 match maybe_in {
                                     Some(Ok(Message::Binary(data))) => {
-                                        self.handle_relay_packet(&data).await;
+                                        if !data.is_empty() && data[0] == PKT_CHALLENGE && data.len() == 33 {
+                                            let nonce = &data[1..33];
+                                            let pubkey = self.identity.public_key_bytes();
+                                            let sig = self.identity.sign(nonce);
+                                            let mut reg_pkt = Vec::with_capacity(129);
+                                            reg_pkt.push(PKT_REGISTER_SIGNED);
+                                            reg_pkt.extend_from_slice(&self.local_id_bytes);
+                                            reg_pkt.extend_from_slice(&pubkey);
+                                            reg_pkt.extend_from_slice(&sig);
+                                            if let Err(e) = ws_sink.send(Message::Binary(reg_pkt.into())).await {
+                                                warn!("ws relay signed register failed: {e}");
+                                                break;
+                                            }
+                                        } else if !data.is_empty() && data[0] == PKT_REGISTER_ACK {
+                                            authenticated = true;
+                                            *self.ws_tx.write().await = Some(tx.clone());
+                                            debug!("ws relay signed registration acknowledged");
+                                        } else {
+                                            self.handle_relay_packet(&data).await;
+                                        }
                                     }
                                     Some(Ok(Message::Ping(payload))) => {
                                         let _ = ws_sink.send(Message::Pong(payload)).await;

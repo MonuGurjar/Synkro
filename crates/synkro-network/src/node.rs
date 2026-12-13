@@ -166,7 +166,7 @@ impl NetworkNode {
             std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
             local.port(),
         );
-        if let Ok(rc) = crate::relay::RelayClient::new(self.identity.device_id(), quic_target).await
+        if let Ok(rc) = crate::relay::RelayClient::new(self.identity.clone(), quic_target).await
         {
             let saved_relay = self
                 .storage
