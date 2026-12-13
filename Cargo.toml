@@ -17,6 +17,7 @@ members = [
     "crates/synkro-ffi",
     "apps/synkro-node",
     "apps/synkro-relay",
+    "apps/windows",
 ]
 
 [workspace.package]

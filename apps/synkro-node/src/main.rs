@@ -10,14 +10,19 @@ use synkro_core::{Capability, ConnectionState, DeviceId, Platform};
 use synkro_discovery::DiscoveryService;
 use synkro_events::{EventBus, NodeEvent};
 use synkro_identity::{DeviceIdentity, KeyStore, ProtectedFileKeyStore};
+#[cfg(unix)]
 use synkro_ipc::IpcServer;
 use synkro_network::NetworkNode;
 use synkro_security::{PairingManager, SecurityManager};
 use synkro_storage::Storage;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+#[cfg(target_os = "linux")]
 mod uinput;
+#[cfg(target_os = "windows")]
+mod windows;
 
+#[cfg(target_os = "linux")]
 fn ensure_session_env() {
     let uid = unsafe { libc::getuid() };
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
@@ -194,10 +199,19 @@ async fn main() -> Result<()> {
                 events.clone(),
                 node.clone(),
             );
-            ensure_session_env();
-            services
-                .control
-                .set_executor(Arc::new(LinuxControlExecutor::new()));
+            #[cfg(target_os = "linux")]
+            {
+                ensure_session_env();
+                services
+                    .control
+                    .set_executor(Arc::new(LinuxControlExecutor::new()));
+            }
+            #[cfg(target_os = "windows")]
+            {
+                services
+                    .control
+                    .set_executor(Arc::new(windows::WindowsControlExecutor::new()));
+            }
             node.set_inbound_handler(services.clone()).await;
 
             let bind_addr: SocketAddr = format!("0.0.0.0:{port}").parse()?;
@@ -236,7 +250,9 @@ async fn main() -> Result<()> {
                 });
             }
 
+            #[cfg(unix)]
             let mut ipc_handle = None;
+            #[cfg(unix)]
             if let Some(ref sock_path) = ipc_socket {
                 let server = Arc::new(
                     IpcServer::new(
@@ -551,6 +567,7 @@ async fn main() -> Result<()> {
                 }
             }
 
+            #[cfg(unix)]
             if let Some(handle) = ipc_handle {
                 handle.abort();
             }
@@ -663,6 +680,7 @@ fn collect_linux_telemetry() -> String {
     .to_string()
 }
 
+#[cfg(target_os = "linux")]
 struct LinuxControlExecutor {
     vinput: std::sync::Mutex<Option<uinput::VirtualInput>>,
 }

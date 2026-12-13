@@ -1,0 +1,38 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "crates/**"
+      - "apps/synkro-node/**"
+      - "apps/windows/**"
+      - ".github/workflows/windows-release.yml"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - name: Build Windows App & Daemon
+        run: cargo build --release -p synkro-windows -p synkro-node
+      - name: Package Artifacts
+        run: |
+          mkdir dist-windows
+          copy target\release\synkro-windows.exe dist-windows\
+          copy target\release\synkro-node.exe dist-windows\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synkro-windows-x86_64
+          path: dist-windows/

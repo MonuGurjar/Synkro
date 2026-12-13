@@ -47,9 +47,26 @@ ScrollView {
         return null
     }
 
-    function isAndroidTarget() {
+    function targetPlatform() {
         var p = activePeer()
-        return p && (p.platform || "").toLowerCase().indexOf("android") !== -1
+        var plat = p && p.platform ? p.platform.toLowerCase() : ""
+        if (plat.indexOf("android") !== -1) return "android"
+        if (plat.indexOf("windows") !== -1) return "windows"
+        if (plat.indexOf("linux") !== -1) return "linux"
+        return "unknown"
+    }
+
+    function isAndroidTarget() {
+        return targetPlatform() === "android"
+    }
+
+    function isWindowsTarget() {
+        return targetPlatform() === "windows"
+    }
+
+    function isDesktopTarget() {
+        var t = targetPlatform()
+        return t === "windows" || t === "linux"
     }
 
     function lastRunStatus(workflowId) {
@@ -152,8 +169,9 @@ ScrollView {
 
                         Label {
                             property var p: activePeer()
-                            text: "OS: " + (p ? (p.platform || "unknown") : "-")
-                            color: root.textPrimary
+                            text: "OS: " + (isAndroidTarget() ? "Android" : (isWindowsTarget() ? "Windows PC" : (p ? (p.platform || "unknown") : "-")))
+                            color: root.accent
+                            font.bold: true
                             font.pixelSize: 12
                         }
                         Label {
@@ -310,24 +328,82 @@ ScrollView {
                     }
                     SynkroButton {
                         text: "Toggle DND"
+                        visible: isAndroidTarget()
                         enabled: view.selectedPeerId !== ""
                         bgColor: root.bgElevated
                         textColor: root.textPrimary
                         onClicked: ipc.sendRemoteAction(view.selectedPeerId, "device.settings", "dnd:toggle")
                     }
                     SynkroButton {
-                        text: "Lock Screen"
+                        text: isWindowsTarget() ? "Lock PC" : "Lock Screen"
                         enabled: view.selectedPeerId !== ""
                         bgColor: root.bgElevated
                         textColor: root.textPrimary
                         onClicked: ipc.sendRemoteAction(view.selectedPeerId, "system.lock", "")
                     }
                     SynkroButton {
-                        text: "Suspend"
-                        enabled: view.selectedPeerId !== "" && !isAndroidTarget()
+                        text: isWindowsTarget() ? "Sleep" : "Suspend"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
                         bgColor: root.bgElevated
                         textColor: root.textPrimary
                         onClicked: ipc.sendRemoteAction(view.selectedPeerId, "system.power", "suspend")
+                    }
+                    SynkroButton {
+                        text: "Night Light"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "system.night_light", "toggle")
+                    }
+                    SynkroButton {
+                        text: "Prev Desktop"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "workspace.switch", "prev")
+                    }
+                    SynkroButton {
+                        text: "Next Desktop"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "workspace.switch", "next")
+                    }
+                    SynkroButton {
+                        text: "Browser"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "apps.launch", "browser")
+                    }
+                    SynkroButton {
+                        text: isWindowsTarget() ? "Explorer" : "Files"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "apps.launch", "files")
+                    }
+                    SynkroButton {
+                        text: "Terminal"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "apps.launch", "terminal")
+                    }
+                    SynkroButton {
+                        text: isWindowsTarget() ? "Notepad" : "Editor"
+                        visible: !isAndroidTarget()
+                        enabled: view.selectedPeerId !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        onClicked: ipc.sendRemoteAction(view.selectedPeerId, "apps.launch", "editor")
                     }
                     SynkroButton {
                         text: "Dismiss Notifs"

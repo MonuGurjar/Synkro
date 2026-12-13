@@ -14,11 +14,13 @@ synkro-events = { path = "../../crates/synkro-events" }
 synkro-network = { path = "../../crates/synkro-network" }
 synkro-control = { path = "../../crates/synkro-control" }
 synkro-automation = { path = "../../crates/synkro-automation" }
-synkro-ipc = { path = "../../crates/synkro-ipc" }
 serde_json = { workspace = true }
 clap = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+synkro-ipc = { path = "../../crates/synkro-ipc" }
 libc = "0.2"

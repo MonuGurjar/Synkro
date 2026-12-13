@@ -115,6 +115,19 @@ fun ControlPageScreen(
     var accumDy by remember { mutableFloatStateOf(0f) }
 
     val enabled = selectedPeerId.isNotEmpty()
+    val selectedPeer = remember(trustedOnly, selectedPeerId) {
+        trustedOnly.firstOrNull { it.deviceId == selectedPeerId }
+    }
+    val targetPlatform = selectedPeer?.platform?.lowercase().orEmpty()
+    val isAndroidTarget = targetPlatform.contains("android")
+    val isWindowsTarget = targetPlatform.contains("windows")
+    val targetOsLabel = when {
+        isAndroidTarget -> "Android"
+        isWindowsTarget -> "Windows PC"
+        targetPlatform.contains("linux") -> "Linux PC"
+        targetPlatform.isNotBlank() -> targetPlatform
+        else -> "Unknown OS"
+    }
 
     val pageTitle = when (section) {
         "Media" -> "Media & Volume"
@@ -161,8 +174,14 @@ fun ControlPageScreen(
                             selected = peer.deviceId == selectedPeerId,
                             onClick = { selectedPeerId = peer.deviceId },
                             label = {
+                                val osTag = when {
+                                    peer.platform.contains("android", true) -> "Android"
+                                    peer.platform.contains("windows", true) -> "Windows"
+                                    peer.platform.contains("linux", true) -> "Linux"
+                                    else -> peer.platform
+                                }
                                 Text(
-                                    text = peer.displayName,
+                                    text = "${peer.displayName} • $osTag",
                                     maxLines = 1,
                                 )
                             },
@@ -184,6 +203,24 @@ fun ControlPageScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp),
+                    )
+                }
+            }
+        }
+
+        if (selectedPeer != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "UI Profile: $targetOsLabel (${if (selectedPeer.online) "Online" else "Offline"})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -477,104 +514,142 @@ fun ControlPageScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Lock", Icons.Rounded.Lock, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "system.lock", "")
-                            }
-                            ActionGridButton("Wake", Icons.Rounded.PowerSettingsNew, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "system.power", "wake")
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Suspend", Icons.Rounded.Bedtime, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "system.power", "suspend")
-                            }
-                            ActionGridButton("Hibernate", Icons.Rounded.DarkMode, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "system.power", "hibernate")
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Reboot", Icons.Rounded.Refresh, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "system.power", "reboot")
-                            }
-                            ActionGridButton(
-                                label = "Shutdown",
-                                icon = Icons.Rounded.PowerSettingsNew,
-                                enabled = enabled,
-                                danger = true,
-                                modifier = Modifier.weight(1f),
+                        if (isAndroidTarget) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                onSendRemoteAction(selectedPeerId, "system.power", "shutdown")
+                                ActionGridButton("Ring Phone", Icons.Rounded.RingVolume, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "device.ring", "")
+                                }
+                                ActionGridButton("Lock", Icons.Rounded.Lock, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "system.lock", "")
+                                }
                             }
-                        }
-
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Computer, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(
-                                text = "Hardware & Workspace",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Toggle DND", Icons.Rounded.NotificationsOff, enabled, Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Normal", Icons.Rounded.RingVolume, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "media.volume", "ringer:normal")
+                                }
+                                ActionGridButton("Silent", Icons.Rounded.NotificationsOff, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "media.volume", "ringer:silent")
+                                }
+                            }
+                            ActionGridButton("Toggle DND", Icons.Rounded.NotificationsOff, enabled, Modifier.fillMaxWidth()) {
                                 onSendRemoteAction(selectedPeerId, "device.settings", "dnd:toggle")
                             }
-                            ActionGridButton("Night Light", Icons.Rounded.DarkMode, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "device.settings", "night_light:toggle")
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton(
+                                    if (isWindowsTarget) "Lock PC" else "Lock",
+                                    Icons.Rounded.Lock,
+                                    enabled,
+                                    Modifier.weight(1f),
+                                ) {
+                                    onSendRemoteAction(selectedPeerId, "system.lock", "")
+                                }
+                                ActionGridButton("Wake", Icons.Rounded.PowerSettingsNew, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "system.power", "wake")
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Prev Desktop", Icons.Rounded.KeyboardArrowLeft, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "workspace.control", "desktop:prev")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton(
+                                    if (isWindowsTarget) "Sleep" else "Suspend",
+                                    Icons.Rounded.Bedtime,
+                                    enabled,
+                                    Modifier.weight(1f),
+                                ) {
+                                    onSendRemoteAction(selectedPeerId, "system.power", "suspend")
+                                }
+                                ActionGridButton("Hibernate", Icons.Rounded.DarkMode, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "system.power", "hibernate")
+                                }
                             }
-                            ActionGridButton("Next Desktop", Icons.Rounded.KeyboardArrowRight, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "workspace.control", "desktop:next")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Reboot", Icons.Rounded.Refresh, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "system.power", "reboot")
+                                }
+                                ActionGridButton(
+                                    label = "Shutdown",
+                                    icon = Icons.Rounded.PowerSettingsNew,
+                                    enabled = enabled,
+                                    danger = true,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    onSendRemoteAction(selectedPeerId, "system.power", "shutdown")
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Prev Slide", Icons.Rounded.SkipPrevious, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "input.control", "slide:prev")
-                            }
-                            ActionGridButton("Next Slide", Icons.Rounded.SkipNext, enabled, Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "input.control", "slide:next")
-                            }
-                        }
 
-                        ActionGridButton(
-                            label = "PC Telemetry",
-                            icon = Icons.Rounded.ShowChart,
-                            enabled = enabled,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            onSendRemoteAction(selectedPeerId, "device.read", "telemetry")
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Computer, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = if (isWindowsTarget) "Windows Hardware & Desktops" else "Hardware & Workspace",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Toggle DND", Icons.Rounded.NotificationsOff, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "device.settings", "dnd:toggle")
+                                }
+                                ActionGridButton("Night Light", Icons.Rounded.DarkMode, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "device.settings", "night_light:toggle")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Prev Desktop", Icons.Rounded.KeyboardArrowLeft, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "workspace.control", "desktop:prev")
+                                }
+                                ActionGridButton("Next Desktop", Icons.Rounded.KeyboardArrowRight, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "workspace.control", "desktop:next")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Prev Slide", Icons.Rounded.SkipPrevious, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "input.control", "slide:prev")
+                                }
+                                ActionGridButton("Next Slide", Icons.Rounded.SkipNext, enabled, Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "input.control", "slide:next")
+                                }
+                            }
+
+                            ActionGridButton(
+                                label = if (isWindowsTarget) "Windows Telemetry" else "PC Telemetry",
+                                icon = Icons.Rounded.ShowChart,
+                                enabled = enabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                onSendRemoteAction(selectedPeerId, "device.read", "telemetry")
+                            }
                         }
                     }
                 }
@@ -620,37 +695,59 @@ fun ControlPageScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Browser", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "browser")
+                        if (!isAndroidTarget) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Browser", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "browser")
+                                }
+                                ActionGridButton("Terminal", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "terminal")
+                                }
                             }
-                            ActionGridButton("Terminal", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "terminal")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton(
+                                    if (isWindowsTarget) "Explorer" else "Files",
+                                    enabled = enabled,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "files")
+                                }
+                                ActionGridButton("Settings", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "settings")
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Files", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "files")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Music", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "music")
+                                }
+                                ActionGridButton(
+                                    if (isWindowsTarget) "Notepad" else "Editor",
+                                    enabled = enabled,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    onSendRemoteAction(selectedPeerId, "apps.launch", "editor")
+                                }
                             }
-                            ActionGridButton("Settings", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "settings")
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ActionGridButton("Music", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "music")
-                            }
-                            ActionGridButton("Editor", enabled = enabled, modifier = Modifier.weight(1f)) {
-                                onSendRemoteAction(selectedPeerId, "apps.launch", "editor")
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ActionGridButton("Dismiss Notifs", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "notifications.control", "dismiss_all")
+                                }
+                                ActionGridButton("Silence Call", enabled = enabled, modifier = Modifier.weight(1f)) {
+                                    onSendRemoteAction(selectedPeerId, "telecom.control", "silence_ringer")
+                                }
                             }
                         }
 
