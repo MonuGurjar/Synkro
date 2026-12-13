@@ -14,5 +14,7 @@ synkro-events = { path = "../synkro-events" }
 quinn = { workspace = true }
 rustls = { workspace = true }
 tokio = { workspace = true }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
 rand = { workspace = true }
 tracing = { workspace = true }

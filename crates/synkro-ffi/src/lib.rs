@@ -710,6 +710,45 @@ impl SynkroNodeController {
         Ok(())
     }
 
+    pub fn pair_via_relay(&self, device_id: String) -> Result<SynkroPairingHandle, SynkroFfiError> {
+        let peer_id = DeviceId::parse(device_id)?;
+        let handle = self.runtime.block_on(
+            self.node
+                .pair_via_relay(&peer_id, Capability::standard_pairing_set()),
+        )?;
+        let dto = SynkroPairingHandle {
+            session_id: handle.session_id,
+            short_code: handle.short_code,
+            peer_device_id: handle.peer_device_id.as_str().to_string(),
+        };
+        let listener = self.listener.clone();
+        self.runtime.spawn(async move {
+            match handle.completion.await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => {
+                    listener.on_diagnostic("error".into(), format!("Relay pairing failed: {e}"));
+                }
+                Err(_) => {
+                    listener.on_diagnostic("warn".into(), "Relay pairing cancelled".into());
+                }
+            }
+        });
+        Ok(dto)
+    }
+
+    pub fn on_network_changed(&self) -> Result<(), SynkroFfiError> {
+        let disc = self
+            .discovery
+            .lock()
+            .ok()
+            .and_then(|g| g.clone());
+        if let Some(d) = disc {
+            let _ = d.refresh();
+        }
+        self.runtime.block_on(self.node.on_network_changed());
+        Ok(())
+    }
+
     pub fn ping_peer(&self, device_id: String) -> Result<u64, SynkroFfiError> {
         let peer_id = DeviceId::parse(device_id)?;
         let rtt = self.runtime.block_on(self.node.ping_peer(&peer_id))?;

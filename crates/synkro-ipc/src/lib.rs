@@ -376,6 +376,8 @@ impl IpcServer {
             "set_peer_remote_endpoint" => self.rpc_set_peer_remote_endpoint(req.params).await,
             "set_relay_addr" => self.rpc_set_relay_addr(req.params).await,
             "connect_via_relay" => self.rpc_connect_via_relay(req.params).await,
+            "pair_via_relay" => self.rpc_pair_via_relay(req.params).await,
+            "on_network_changed" => self.rpc_on_network_changed().await,
             other => Err((-32601, format!("unknown method '{other}'"))),
         };
 
@@ -656,6 +658,49 @@ impl IpcServer {
         let p: DeviceIdParams = serde_json::from_value(params).map_err(invalid_params)?;
         let peer_id = self.resolve_device_id(&p.device_id)?;
         self.node.connect_via_relay(&peer_id).await.map_err(op_err)?;
+        Ok(serde_json::json!({ "ok": true }))
+    }
+
+    async fn rpc_pair_via_relay(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, (i32, String)> {
+        let p: DeviceIdParams = serde_json::from_value(params).map_err(invalid_params)?;
+        let peer_id = DeviceId::parse(p.device_id.trim()).map_err(op_err)?;
+        let handle = self
+            .node
+            .pair_via_relay(&peer_id, Capability::standard_pairing_set())
+            .await
+            .map_err(op_err)?;
+        let dto = PairInitiatedDto {
+            session_id: handle.session_id,
+            short_code: handle.short_code,
+            peer_device_id: handle.peer_device_id.as_str().to_string(),
+        };
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            match handle.completion.await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => {
+                    events.publish(NodeEvent::Diagnostic {
+                        level: "error".into(),
+                        message: format!("Relay pairing failed: {e}"),
+                    });
+                }
+                Err(_) => {
+                    events.publish(NodeEvent::Diagnostic {
+                        level: "warn".into(),
+                        message: "Relay pairing cancelled".into(),
+                    });
+                }
+            }
+        });
+        serde_json::to_value(dto).map_err(op_err)
+    }
+
+    async fn rpc_on_network_changed(&self) -> Result<serde_json::Value, (i32, String)> {
+        let _ = self.discovery.refresh();
+        self.node.on_network_changed().await;
         Ok(serde_json::json!({ "ok": true }))
     }
 

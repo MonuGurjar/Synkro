@@ -1,0 +1,16 @@
+{
+  "name": "synkro-relay-server",
+  "version": "1.0.0",
+  "description": "Zero-trust WebSocket relay for SYNKRO online peer-to-peer connectivity (Render-ready)",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

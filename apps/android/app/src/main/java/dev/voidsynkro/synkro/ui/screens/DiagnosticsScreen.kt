@@ -145,7 +145,7 @@ fun DiagnosticsScreen(
                         value = relayInput,
                         onValueChange = { relayInput = it },
                         label = { Text("Relay Server (host:51005)") },
-                        placeholder = { Text("relay.example.com:51005") },
+                        placeholder = { Text("https://your-relay.onrender.com or host:51005") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

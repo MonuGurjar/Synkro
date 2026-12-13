@@ -220,7 +220,7 @@ ScrollView {
                         id: relayField
                         Layout.fillWidth: true
                         text: ipc.nodeInfo.relay_addr || ""
-                        placeholderText: "Self-hosted relay (e.g. relay.example.com:51005)"
+                        placeholderText: "Render WSS (https://your-relay.onrender.com) or UDP host:port"
                         color: root.textPrimary
                         font.family: "monospace"
                         font.pixelSize: 12

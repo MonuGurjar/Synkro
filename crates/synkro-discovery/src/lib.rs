@@ -14,6 +14,7 @@ pub struct DiscoveryService {
     daemon: ServiceDaemon,
     local_device_id: DeviceId,
     service_fullname: Mutex<Option<String>>,
+    last_advertise: Mutex<Option<(String, Platform, u16)>>,
     peers: Arc<Mutex<HashMap<DeviceId, DiscoveredPeerInfo>>>,
     events: EventBus,
 }
@@ -26,6 +27,7 @@ impl DiscoveryService {
             daemon,
             local_device_id,
             service_fullname: Mutex::new(None),
+            last_advertise: Mutex::new(None),
             peers: Arc::new(Mutex::new(HashMap::new())),
             events,
         })
@@ -33,6 +35,9 @@ impl DiscoveryService {
 
     /// Advertises this SYNKRO node on the local network with minimized metadata (DEV-010).
     pub fn advertise(&self, display_name: &str, platform: Platform, port: u16) -> Result<()> {
+        if let Ok(mut guard) = self.last_advertise.lock() {
+            *guard = Some((display_name.to_string(), platform, port));
+        }
         let instance_name = format!("synkro-{}", self.local_device_id.short());
         let host_name = format!("{instance_name}.local.");
 
@@ -122,6 +127,27 @@ impl DiscoveryService {
             .lock()
             .map(|m| m.values().cloned().collect())
             .unwrap_or_default()
+    }
+
+    /// Refreshes mDNS advertisement and browsing after a network interface change
+    /// (e.g. Wi-Fi disconnect/reconnect).
+    pub fn refresh(&self) -> Result<()> {
+        if let Ok(mut map) = self.peers.lock() {
+            map.clear();
+        }
+        if let Ok(mut guard) = self.service_fullname.lock() {
+            if let Some(fullname) = guard.take() {
+                let _ = self.daemon.unregister(&fullname);
+            }
+        }
+        if let Ok(guard) = self.last_advertise.lock() {
+            if let Some((ref name, platform, port)) = *guard {
+                self.advertise(name, platform, port)?;
+            }
+        }
+        let _ = self.daemon.stop_browse(SYNKRO_MDNS_SERVICE_TYPE);
+        self.start_browsing()?;
+        Ok(())
     }
 
     pub fn shutdown(&self) {

@@ -19,6 +19,7 @@ import android.media.RingtoneManager
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -115,6 +116,7 @@ class SynkroForegroundService : Service(), SynkroEventListener {
 
     private var multicastLock: WifiManager.MulticastLock? = null
     private var nsdDiscovery: AndroidNsdDiscovery? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile
     private var controller: SynkroNodeController? = null
     @Volatile
@@ -268,6 +270,11 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         cm?.removePrimaryClipChangedListener(clipboardListener)
         nsdDiscovery?.stop()
         nsdDiscovery = null
+        networkCallback?.let { cb ->
+            val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            runCatching { connMgr?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         scope.cancel()
         val ctrl = controller
         controller = null
@@ -347,6 +354,7 @@ class SynkroForegroundService : Service(), SynkroEventListener {
                 )
                 nsdDiscovery = nsd
                 nsd.start()
+                registerNetworkMonitor()
 
                 scope.launch {
                     while (!destroyed) {
@@ -991,6 +999,52 @@ class SynkroForegroundService : Service(), SynkroEventListener {
     private fun appendDiagnostic(level: String, message: String) {
         val current = _diagnostics.value
         _diagnostics.value = (listOf(DiagnosticEntry(level, message)) + current).take(100)
+    }
+
+    private fun registerNetworkMonitor() {
+        val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        var lastHadWifi: Boolean? = null
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                handleNetworkTransition(connMgr, network)
+            }
+
+            override fun onLost(network: Network) {
+                scope.launch {
+                    runCatching { controller?.onNetworkChanged() }
+                    refreshState()
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val hasWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                if (lastHadWifi != null && lastHadWifi != hasWifi) {
+                    handleNetworkTransition(connMgr, network)
+                }
+                lastHadWifi = hasWifi
+            }
+
+            private fun handleNetworkTransition(cm: ConnectivityManager, network: Network) {
+                val caps = cm.getNetworkCapabilities(network)
+                val hasWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                scope.launch {
+                    if (hasWifi) {
+                        acquireMulticastLock()
+                        runCatching {
+                            nsdDiscovery?.stop()
+                            nsdDiscovery?.start()
+                        }
+                    }
+                    runCatching { controller?.onNetworkChanged() }
+                    broadcastBatteryAndNetwork()
+                    refreshState()
+                }
+            }
+        }
+        runCatching {
+            connMgr.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        }
     }
 
     private fun acquireMulticastLock() {

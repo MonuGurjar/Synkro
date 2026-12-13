@@ -938,6 +938,10 @@ internal open class UniffiVTableCallbackInterfaceSynkroEventListener(
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1033,6 +1037,10 @@ internal interface UniffiLib : Library {
     fun uniffi_synkro_ffi_fn_method_synkronodecontroller_list_workflows(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_synkro_ffi_fn_method_synkronodecontroller_node_info(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_synkro_ffi_fn_method_synkronodecontroller_on_network_changed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_synkro_ffi_fn_method_synkronodecontroller_pair_via_relay(`ptr`: Pointer,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_synkro_ffi_fn_method_synkronodecontroller_pair_with_addr(`ptr`: Pointer,`addr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1258,6 +1266,10 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_synkro_ffi_checksum_method_synkronodecontroller_node_info(
     ): Short
+    fun uniffi_synkro_ffi_checksum_method_synkronodecontroller_on_network_changed(
+    ): Short
+    fun uniffi_synkro_ffi_checksum_method_synkronodecontroller_pair_via_relay(
+    ): Short
     fun uniffi_synkro_ffi_checksum_method_synkronodecontroller_pair_with_addr(
     ): Short
     fun uniffi_synkro_ffi_checksum_method_synkronodecontroller_ping_peer(
@@ -1418,6 +1430,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_synkro_ffi_checksum_method_synkronodecontroller_node_info() != 55286.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_synkro_ffi_checksum_method_synkronodecontroller_on_network_changed() != 53317.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_synkro_ffi_checksum_method_synkronodecontroller_pair_via_relay() != 29574.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_synkro_ffi_checksum_method_synkronodecontroller_pair_with_addr() != 51542.toShort()) {
@@ -2673,6 +2691,10 @@ public interface SynkroNodeControllerInterface {
     
     fun `nodeInfo`(): SynkroNodeInfo
     
+    fun `onNetworkChanged`()
+    
+    fun `pairViaRelay`(`deviceId`: kotlin.String): SynkroPairingHandle
+    
     fun `pairWithAddr`(`addr`: kotlin.String): SynkroPairingHandle
     
     fun `pingPeer`(`deviceId`: kotlin.String): kotlin.ULong
@@ -3003,6 +3025,31 @@ open class SynkroNodeController: Disposable, AutoCloseable, SynkroNodeController
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_synkro_ffi_fn_method_synkronodecontroller_node_info(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SynkroFfiException::class)override fun `onNetworkChanged`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(SynkroFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_synkro_ffi_fn_method_synkronodecontroller_on_network_changed(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    @Throws(SynkroFfiException::class)override fun `pairViaRelay`(`deviceId`: kotlin.String): SynkroPairingHandle {
+            return FfiConverterTypeSynkroPairingHandle.lift(
+    callWithPointer {
+    uniffiRustCallWithError(SynkroFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_synkro_ffi_fn_method_synkronodecontroller_pair_via_relay(
+        it, FfiConverterString.lower(`deviceId`),_status)
 }
     }
     )

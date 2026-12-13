@@ -217,8 +217,8 @@ pub fn build_quinn_server_config(
         .map_err(|e| SynkroError::Network(format!("quinn server tls error: {e}")))?;
     let mut server_config = quinn::ServerConfig::with_crypto(Arc::new(quic_tls));
     let mut transport = quinn::TransportConfig::default();
-    transport.keep_alive_interval(Some(Duration::from_secs(10)));
-    if let Ok(idle) = quinn::IdleTimeout::try_from(Duration::from_secs(45)) {
+    transport.keep_alive_interval(Some(Duration::from_secs(8)));
+    if let Ok(idle) = quinn::IdleTimeout::try_from(Duration::from_secs(25)) {
         transport.max_idle_timeout(Some(idle));
     }
     server_config.transport_config(Arc::new(transport));
@@ -256,8 +256,8 @@ pub fn build_quinn_client_config(
         .map_err(|e| SynkroError::Network(format!("quinn client tls error: {e}")))?;
     let mut client_config = quinn::ClientConfig::new(Arc::new(quic_tls));
     let mut transport = quinn::TransportConfig::default();
-    transport.keep_alive_interval(Some(Duration::from_secs(10)));
-    if let Ok(idle) = quinn::IdleTimeout::try_from(Duration::from_secs(45)) {
+    transport.keep_alive_interval(Some(Duration::from_secs(8)));
+    if let Ok(idle) = quinn::IdleTimeout::try_from(Duration::from_secs(25)) {
         transport.max_idle_timeout(Some(idle));
     }
     client_config.transport_config(Arc::new(transport));

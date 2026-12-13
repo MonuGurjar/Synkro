@@ -16,6 +16,55 @@ use synkro_security::{PairingManager, SecurityManager};
 use synkro_storage::Storage;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+mod uinput;
+
+fn ensure_session_env() {
+    let uid = unsafe { libc::getuid() };
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{uid}")));
+    if std::env::var_os("XDG_RUNTIME_DIR").is_none() && runtime_dir.exists() {
+        std::env::set_var("XDG_RUNTIME_DIR", &runtime_dir);
+    }
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        let bus = runtime_dir.join("bus");
+        if bus.exists() {
+            std::env::set_var(
+                "DBUS_SESSION_BUS_ADDRESS",
+                format!("unix:path={}", bus.display()),
+            );
+        }
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        for cand in ["wayland-1", "wayland-0"] {
+            if runtime_dir.join(cand).exists() {
+                std::env::set_var("WAYLAND_DISPLAY", cand);
+                break;
+            }
+        }
+    }
+    if std::env::var_os("DISPLAY").is_none() {
+        for sock in [":0", ":1"] {
+            let num = sock.trim_start_matches(':');
+            if Path::new(&format!("/tmp/.X11-unix/X{num}")).exists() {
+                std::env::set_var("DISPLAY", sock);
+                break;
+            }
+        }
+    }
+    if std::env::var_os("XAUTHORITY").is_none() {
+        if let Ok(entries) = std::fs::read_dir(&runtime_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with("xauth_") {
+                    std::env::set_var("XAUTHORITY", entry.path());
+                    break;
+                }
+            }
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(
     name = "synkro-node",
@@ -145,9 +194,10 @@ async fn main() -> Result<()> {
                 events.clone(),
                 node.clone(),
             );
+            ensure_session_env();
             services
                 .control
-                .set_executor(Arc::new(LinuxControlExecutor));
+                .set_executor(Arc::new(LinuxControlExecutor::new()));
             node.set_inbound_handler(services.clone()).await;
 
             let bind_addr: SocketAddr = format!("0.0.0.0:{port}").parse()?;
@@ -161,6 +211,30 @@ async fn main() -> Result<()> {
             )?);
             discovery.advertise(&name, Platform::current(), listen_addr.port())?;
             discovery.start_browsing()?;
+
+            // Monitor primary outbound IPv4 changes (Wi-Fi <-> Hotspot <-> Offline <-> LAN)
+            {
+                let node_net = node.clone();
+                let disc_net = discovery.clone();
+                tokio::spawn(async move {
+                    let probe_ip = || -> Option<std::net::IpAddr> {
+                        let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+                        s.connect("1.1.1.1:80").ok()?;
+                        Some(s.local_addr().ok()?.ip())
+                    };
+                    let mut last_ip = probe_ip();
+                    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(4));
+                    loop {
+                        ticker.tick().await;
+                        let current_ip = probe_ip();
+                        if current_ip != last_ip {
+                            last_ip = current_ip;
+                            let _ = disc_net.refresh();
+                            node_net.on_network_changed().await;
+                        }
+                    }
+                });
+            }
 
             let mut ipc_handle = None;
             if let Some(ref sock_path) = ipc_socket {
@@ -589,7 +663,17 @@ fn collect_linux_telemetry() -> String {
     .to_string()
 }
 
-struct LinuxControlExecutor;
+struct LinuxControlExecutor {
+    vinput: Option<uinput::VirtualInput>,
+}
+
+impl LinuxControlExecutor {
+    fn new() -> Self {
+        Self {
+            vinput: uinput::VirtualInput::open(),
+        }
+    }
+}
 
 impl RemoteActionExecutor for LinuxControlExecutor {
     fn execute(&self, action_type: &str, target_arg: &str) -> synkro_core::Result<String> {
@@ -779,7 +863,14 @@ impl RemoteActionExecutor for LinuxControlExecutor {
                     .map(|s| s.success())
                     .unwrap_or(false);
                 if !ok {
-                    let _ = Command::new("xdotool").args(["key", x_key]).spawn();
+                    if !self
+                        .vinput
+                        .as_ref()
+                        .map(|v| v.key_press_name(x_key))
+                        .unwrap_or(false)
+                    {
+                        let _ = Command::new("xdotool").args(["key", x_key]).spawn();
+                    }
                 }
                 Ok(format!("media {p_cmd} dispatched"))
             }
@@ -858,43 +949,86 @@ impl RemoteActionExecutor for LinuxControlExecutor {
             }
             "input.mouse_move" => {
                 let parts: Vec<&str> = arg.split(',').collect();
-                let (dx, dy) = (parts[0].trim(), parts[1].trim());
-                let _ = Command::new("xdotool")
-                    .args(["mousemove_relative", "--", dx, dy])
-                    .spawn();
-                Ok(format!("mouse moved ({dx}, {dy})"))
+                let (dx_s, dy_s) = (parts[0].trim(), parts[1].trim());
+                let dx = dx_s.parse::<i32>().unwrap_or(0);
+                let dy = dy_s.parse::<i32>().unwrap_or(0);
+                if !self
+                    .vinput
+                    .as_ref()
+                    .map(|v| v.move_rel(dx, dy))
+                    .unwrap_or(false)
+                {
+                    let _ = Command::new("xdotool")
+                        .args(["mousemove_relative", "--", dx_s, dy_s])
+                        .spawn();
+                }
+                Ok(format!("mouse moved ({dx_s}, {dy_s})"))
             }
             "input.mouse_click" => {
-                let args: &[&str] = match arg {
-                    "right" => &["click", "3"],
-                    "middle" => &["click", "2"],
-                    "double" => &["click", "--repeat", "2", "1"],
-                    _ => &["click", "1"],
+                let (btn, dbl) = match arg {
+                    "right" => (uinput::BTN_RIGHT, false),
+                    "middle" => (uinput::BTN_MIDDLE, false),
+                    "double" => (uinput::BTN_LEFT, true),
+                    _ => (uinput::BTN_LEFT, false),
                 };
-                let _ = Command::new("xdotool").args(args).spawn();
+                if !self
+                    .vinput
+                    .as_ref()
+                    .map(|v| v.click(btn, dbl))
+                    .unwrap_or(false)
+                {
+                    let args: &[&str] = match arg {
+                        "right" => &["click", "3"],
+                        "middle" => &["click", "2"],
+                        "double" => &["click", "--repeat", "2", "1"],
+                        _ => &["click", "1"],
+                    };
+                    let _ = Command::new("xdotool").args(args).spawn();
+                }
                 Ok(format!("mouse click {arg}"))
             }
             "input.mouse_scroll" => {
-                let btn = match arg {
-                    "up" => "4",
-                    "down" => "5",
-                    "left" => "6",
-                    "right" => "7",
-                    _ => "5",
-                };
-                let _ = Command::new("xdotool").args(["click", btn]).spawn();
+                if !self
+                    .vinput
+                    .as_ref()
+                    .map(|v| v.scroll(arg))
+                    .unwrap_or(false)
+                {
+                    let btn = match arg {
+                        "up" => "4",
+                        "down" => "5",
+                        "left" => "6",
+                        "right" => "7",
+                        _ => "5",
+                    };
+                    let _ = Command::new("xdotool").args(["click", btn]).spawn();
+                }
                 Ok(format!("mouse scroll {arg}"))
             }
             "input.key_text" => {
-                let _ = Command::new("xdotool")
-                    .args(["type", "--clearmodifiers", "--", target_arg])
-                    .spawn();
+                if !self
+                    .vinput
+                    .as_ref()
+                    .map(|v| v.type_text(target_arg))
+                    .unwrap_or(false)
+                {
+                    let _ = Command::new("xdotool")
+                        .args(["type", "--clearmodifiers", "--", target_arg])
+                        .spawn();
+                }
                 Ok("text typed".into())
             }
             "input.key_press" => {
-                let _ = Command::new("xdotool")
-                    .args(["key", "--clearmodifiers", arg])
-                    .spawn();
+                if !self
+                    .vinput
+                    .as_ref()
+                    .map(|v| v.key_press_name(arg))
+                    .unwrap_or(false)
+                {
+                    let _ = Command::new("xdotool")
+                        .args(["key", "--clearmodifiers", arg])
+                        .spawn();
+                }
                 Ok(format!("key {arg} pressed"))
             }
             "apps.launch" => {

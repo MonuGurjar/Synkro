@@ -52,6 +52,7 @@ pub struct PairingHandle {
 struct ActivePeer {
     conn: quinn::Connection,
     last_rtt_ms: Option<u64>,
+    is_relay: bool,
 }
 
 /// Asynchronous QUIC + mTLS 1.3 mesh node.
@@ -72,6 +73,7 @@ pub struct NetworkNode {
     inbound_handler: RwLock<Option<Arc<dyn InboundPayloadHandler>>>,
     connect_locks: Mutex<HashMap<DeviceId, Arc<tokio::sync::Mutex<()>>>>,
     auto_reconnect_started: Arc<Mutex<bool>>,
+    reconnect_notify: Arc<tokio::sync::Notify>,
     external_addr: Arc<RwLock<Option<SocketAddr>>>,
     relay_client: RwLock<Option<Arc<crate::relay::RelayClient>>>,
 }
@@ -103,6 +105,7 @@ impl NetworkNode {
             inbound_handler: RwLock::new(None),
             connect_locks: Mutex::new(HashMap::new()),
             auto_reconnect_started: Arc::new(Mutex::new(false)),
+            reconnect_notify: Arc::new(tokio::sync::Notify::new()),
             external_addr: Arc::new(RwLock::new(None)),
             relay_client: RwLock::new(None),
         })
@@ -264,7 +267,62 @@ impl NetworkNode {
             .clone()
             .ok_or_else(|| SynkroError::Network("relay client not initialized".into()))?;
         let bridge_addr = rc.bridge_addr_for_peer(peer_id).await?;
-        self.connect_trusted(peer_id, bridge_addr).await
+        self.connect_trusted_with_mode(peer_id, bridge_addr, true)
+            .await
+    }
+
+    /// Initiates pairing with a peer through the configured relay server by its `DeviceId`.
+    pub async fn pair_via_relay(
+        self: &Arc<Self>,
+        peer_id: &DeviceId,
+        requested_caps: Vec<Capability>,
+    ) -> Result<PairingHandle> {
+        let rc = self
+            .relay_client
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| SynkroError::Network("relay client not initialized".into()))?;
+        let bridge_addr = rc.bridge_addr_for_peer(peer_id).await?;
+        self.pair_with_addr_mode(bridge_addr, requested_caps, true)
+            .await
+    }
+
+    /// Notifies the node that the host network changed (e.g. Wi-Fi <-> Cellular).
+    /// Resets the relay socket, probes existing connections to evict dead interfaces,
+    /// and triggers an immediate reconnect pass.
+    pub async fn on_network_changed(self: &Arc<Self>) {
+        if let Some(rc) = self.relay_client.read().await.as_ref() {
+            rc.reset_connection().await;
+        }
+        let peers: Vec<(DeviceId, quinn::Connection)> = {
+            let guard = self.active_peers.read().await;
+            guard
+                .iter()
+                .map(|(id, ap)| (id.clone(), ap.conn.clone()))
+                .collect()
+        };
+        for (pid, conn) in peers {
+            let node = self.clone();
+            tokio::spawn(async move {
+                let alive = tokio::time::timeout(Duration::from_millis(1500), node.ping_peer(&pid))
+                    .await
+                    .map(|r| r.is_ok())
+                    .unwrap_or(false);
+                if !alive {
+                    let stable_id = conn.stable_id();
+                    conn.close(0u32.into(), b"network changed");
+                    node.record_peer_disconnected(
+                        &pid,
+                        stable_id,
+                        Some("network interface changed".into()),
+                    )
+                    .await;
+                    node.reconnect_notify.notify_waiters();
+                }
+            });
+        }
+        self.reconnect_notify.notify_waiters();
     }
 
     async fn handle_incoming_connection(self: &Arc<Self>, conn: quinn::Connection) -> Result<()> {
@@ -283,8 +341,13 @@ impl NetworkNode {
         );
 
         let remote_addr = conn.remote_address();
+        let is_relay = if let Some(rc) = self.relay_client.read().await.as_ref() {
+            rc.is_bridge_addr(remote_addr).await
+        } else {
+            false
+        };
         if is_trusted {
-            self.register_active_peer(&peer_id, conn.clone(), remote_addr)
+            self.register_active_peer(&peer_id, conn.clone(), remote_addr, is_relay)
                 .await;
         }
 
@@ -735,6 +798,15 @@ impl NetworkNode {
         addr: SocketAddr,
         requested_caps: Vec<Capability>,
     ) -> Result<PairingHandle> {
+        self.pair_with_addr_mode(addr, requested_caps, false).await
+    }
+
+    async fn pair_with_addr_mode(
+        self: &Arc<Self>,
+        addr: SocketAddr,
+        requested_caps: Vec<Capability>,
+        is_relay: bool,
+    ) -> Result<PairingHandle> {
         let client_config =
             build_quinn_client_config(&self.identity, self.security.clone(), None, true)?;
         let endpoint = self.get_or_create_client_endpoint()?;
@@ -798,9 +870,14 @@ impl NetworkNode {
                     _ => return Err(SynkroError::Pairing("expected PairResponse".into())),
                 };
                 let paired_id = node.pairing.handle_pair_response(&resp, now_ms)?;
+                let persisted_addr = if is_relay {
+                    None
+                } else {
+                    Some(addr.to_string())
+                };
                 let _ = node.storage.update_connection_state(
                     &paired_id,
-                    Some(&addr.to_string()),
+                    persisted_addr.as_deref(),
                     ConnectionState::Disconnected,
                     None,
                 );
@@ -813,9 +890,13 @@ impl NetworkNode {
                 let node_for_connect = node.clone();
                 let pid_for_connect = paired_id.clone();
                 tokio::spawn(async move {
-                    let _ = node_for_connect
-                        .connect_with_backoff(&pid_for_connect, addr, 3, &BackoffPolicy::default())
-                        .await;
+                    if is_relay {
+                        let _ = node_for_connect.connect_via_relay(&pid_for_connect).await;
+                    } else {
+                        let _ = node_for_connect
+                            .connect_with_backoff(&pid_for_connect, addr, 3, &BackoffPolicy::default())
+                            .await;
+                    }
                 });
                 Ok(paired_id)
             }
@@ -871,6 +952,15 @@ impl NetworkNode {
         peer_id: &DeviceId,
         addr: SocketAddr,
     ) -> Result<()> {
+        self.connect_trusted_with_mode(peer_id, addr, false).await
+    }
+
+    async fn connect_trusted_with_mode(
+        self: &Arc<Self>,
+        peer_id: &DeviceId,
+        addr: SocketAddr,
+        is_relay: bool,
+    ) -> Result<()> {
         if self.security.is_revoked(peer_id)? {
             return Err(SynkroError::Revoked(format!(
                 "cannot connect to revoked peer {}",
@@ -889,15 +979,19 @@ impl NetworkNode {
         };
         let _guard = peer_lock.lock().await;
         if self.is_peer_connected(peer_id).await {
-            return Ok(());
+            let upgrading_to_direct = !is_relay && self.is_peer_connected_via_relay(peer_id).await;
+            if !upgrading_to_direct {
+                return Ok(());
+            }
         }
-        self.connect_trusted_inner(peer_id, addr).await
+        self.connect_trusted_inner(peer_id, addr, is_relay).await
     }
 
     async fn connect_trusted_inner(
         self: &Arc<Self>,
         peer_id: &DeviceId,
         addr: SocketAddr,
+        is_relay: bool,
     ) -> Result<()> {
         let client_config = build_quinn_client_config(
             &self.identity,
@@ -921,7 +1015,8 @@ impl NetworkNode {
             .await?;
         let _ = send.finish();
 
-        self.register_active_peer(peer_id, conn.clone(), addr).await;
+        self.register_active_peer(peer_id, conn.clone(), addr, is_relay)
+            .await;
         let node = self.clone();
         let pid = peer_id.clone();
         tokio::spawn(async move {
@@ -1083,6 +1178,15 @@ impl NetworkNode {
         self.active_peers.read().await.contains_key(peer_id)
     }
 
+    pub async fn is_peer_connected_via_relay(&self, peer_id: &DeviceId) -> bool {
+        self.active_peers
+            .read()
+            .await
+            .get(peer_id)
+            .map(|p| p.is_relay)
+            .unwrap_or(false)
+    }
+
     pub async fn shutdown(&self) {
         if let Some(ep) = self.endpoint.write().await.take() {
             ep.close(0u32.into(), b"node shutdown");
@@ -1146,17 +1250,35 @@ impl NetworkNode {
         peer_id: &DeviceId,
         conn: quinn::Connection,
         addr: SocketAddr,
+        is_relay: bool,
     ) {
-        self.active_peers.write().await.insert(
-            peer_id.clone(),
-            ActivePeer {
-                conn,
-                last_rtt_ms: None,
-            },
-        );
+        let new_stable_id = conn.stable_id();
+        let old_conn = {
+            let mut active = self.active_peers.write().await;
+            let prev = active.insert(
+                peer_id.clone(),
+                ActivePeer {
+                    conn,
+                    last_rtt_ms: None,
+                    is_relay,
+                },
+            );
+            prev.map(|p| p.conn)
+        };
+        if let Some(old) = old_conn {
+            if old.stable_id() != new_stable_id {
+                old.close(0u32.into(), b"replaced by newer connection");
+            }
+        }
+        // Never overwrite persisted LAN `last_addr` with an ephemeral local relay bridge (127.0.0.1:<port>).
+        let persisted_addr = if is_relay {
+            None
+        } else {
+            Some(addr.to_string())
+        };
         let _ = self.storage.update_connection_state(
             peer_id,
-            Some(&addr.to_string()),
+            persisted_addr.as_deref(),
             ConnectionState::Connected,
             None,
         );
@@ -1293,25 +1415,30 @@ impl NetworkNode {
         let node = self.clone();
         let mut rx = self.events.subscribe();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(8));
+            let mut interval = tokio::time::interval(Duration::from_secs(6));
             loop {
                 tokio::select! {
                     ev_res = rx.recv() => {
                         if let Ok(NodeEvent::PeerDiscovered(peer)) = ev_res {
                             if let Ok(Some(trusted)) = node.storage.get_trusted_device(&peer.device_id) {
                                 if trusted.status == TrustStatus::Trusted {
-                                    if let Some(addr) = peer.addrs.first().copied() {
-                                        if !node.is_peer_connected(&peer.device_id).await {
+                                    if let Some(addr) = peer.addrs.iter().copied().find(|a| !a.ip().is_loopback()) {
+                                        let connected = node.is_peer_connected(&peer.device_id).await;
+                                        let via_relay = node.is_peer_connected_via_relay(&peer.device_id).await;
+                                        if !connected || via_relay {
                                             let _ = node.storage.update_connection_state(
                                                 &peer.device_id,
                                                 Some(&addr.to_string()),
-                                                ConnectionState::Disconnected,
+                                                if connected { ConnectionState::Connected } else { ConnectionState::Disconnected },
                                                 None,
                                             );
                                             let n = node.clone();
                                             let pid = peer.device_id.clone();
                                             tokio::spawn(async move {
-                                                let _ = n.connect_with_backoff(&pid, addr, 2, &BackoffPolicy::default()).await;
+                                                let _ = tokio::time::timeout(
+                                                    Duration::from_secs(4),
+                                                    n.connect_with_backoff(&pid, addr, 2, &BackoffPolicy::default()),
+                                                ).await;
                                             });
                                         }
                                     }
@@ -1319,50 +1446,80 @@ impl NetworkNode {
                             }
                         }
                     }
+                    _ = node.reconnect_notify.notified() => {
+                        node.run_reconnect_pass().await;
+                    }
                     _ = interval.tick() => {
-                        if let Ok(trusted_list) = node.storage.list_trusted_devices() {
-                            for peer in trusted_list {
-                                if peer.status != TrustStatus::Trusted {
-                                    continue;
-                                }
-                                if node.is_peer_connected(&peer.device_id).await {
-                                    continue;
-                                }
-                                if let Ok(Some(conn_rec)) = node.storage.get_connection_state(&peer.device_id) {
-                                    if let Some(addr_str) = conn_rec.last_addr {
-                                        if let Ok(addr) = addr_str.parse::<SocketAddr>() {
-                                            let n = node.clone();
-                                            let pid = peer.device_id.clone();
-                                            tokio::spawn(async move {
-                                                let _ = n.connect_trusted(&pid, addr).await;
-                                            });
-                                        }
-                                    }
-                                }
-                                if let Some(remote_ep) = peer.remote_endpoint.clone() {
-                                    let n = node.clone();
-                                    let pid = peer.device_id.clone();
-                                    tokio::spawn(async move {
-                                        if !n.is_peer_connected(&pid).await {
-                                            let _ = n.connect_trusted_endpoint(&pid, &remote_ep).await;
-                                        }
-                                    });
-                                }
-                                if node.relay_endpoint().is_some() {
-                                    let n = node.clone();
-                                    let pid = peer.device_id.clone();
-                                    tokio::spawn(async move {
-                                        if !n.is_peer_connected(&pid).await {
-                                            let _ = n.connect_via_relay(&pid).await;
-                                        }
-                                    });
+                        node.run_reconnect_pass().await;
+                    }
+                }
+            }
+        });
+    }
+
+    async fn run_reconnect_pass(self: &Arc<Self>) {
+        let Ok(trusted_list) = self.storage.list_trusted_devices() else {
+            return;
+        };
+        for peer in trusted_list {
+            if peer.status != TrustStatus::Trusted {
+                continue;
+            }
+            let connected = self.is_peer_connected(&peer.device_id).await;
+            let via_relay = self.is_peer_connected_via_relay(&peer.device_id).await;
+            if connected && !via_relay {
+                continue;
+            }
+
+            let node = self.clone();
+            let pid = peer.device_id.clone();
+            let remote_ep = peer.remote_endpoint.clone();
+            tokio::spawn(async move {
+                // 1. Always prefer direct LAN address (including upgrading from relay -> LAN)
+                if let Ok(Some(conn_rec)) = node.storage.get_connection_state(&pid) {
+                    if let Some(addr_str) = conn_rec.last_addr {
+                        if let Ok(addr) = addr_str.parse::<SocketAddr>() {
+                            if !addr.ip().is_loopback() {
+                                let res = tokio::time::timeout(
+                                    Duration::from_millis(2500),
+                                    node.connect_trusted(&pid, addr),
+                                )
+                                .await;
+                                if matches!(res, Ok(Ok(()))) {
+                                    return;
                                 }
                             }
                         }
                     }
                 }
-            }
-        });
+
+                // If already connected via relay and direct LAN wasn't reachable, keep relay alive
+                if via_relay {
+                    return;
+                }
+
+                // 2. Try explicit remote endpoint (DDNS / Tailscale / port-forward)
+                if let Some(ep) = remote_ep {
+                    let res = tokio::time::timeout(
+                        Duration::from_secs(3),
+                        node.connect_trusted_endpoint(&pid, &ep),
+                    )
+                    .await;
+                    if matches!(res, Ok(Ok(()))) {
+                        return;
+                    }
+                }
+
+                // 3. Fall back to configured cloud/UDP relay
+                if node.relay_endpoint().is_some() {
+                    let _ = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        node.connect_via_relay(&pid),
+                    )
+                    .await;
+                }
+            });
+        }
     }
 
     pub fn skp_version(&self) -> u32 {
