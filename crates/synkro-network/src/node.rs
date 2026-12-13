@@ -23,6 +23,8 @@ use crate::tls::{
     build_quinn_client_config, build_quinn_server_config, peer_device_id_from_connection,
 };
 
+pub const DEFAULT_RELAY_URL: &str = "https://synkro-i4ot.onrender.com";
+
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 pub trait InboundPayloadHandler: Send + Sync {
@@ -166,9 +168,17 @@ impl NetworkNode {
         );
         if let Ok(rc) = crate::relay::RelayClient::new(self.identity.device_id(), quic_target).await
         {
-            if let Ok(Some(saved_relay)) = self.storage.get_setting("relay_addr") {
-                let _ = rc.set_relay_endpoint(Some(&saved_relay)).await;
-            }
+            let saved_relay = self
+                .storage
+                .get_setting("relay_addr")
+                .ok()
+                .flatten()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let initial_relay = saved_relay
+                .as_deref()
+                .unwrap_or(DEFAULT_RELAY_URL);
+            let _ = rc.set_relay_endpoint(Some(initial_relay)).await;
             *self.relay_client.write().await = Some(rc);
         }
 
@@ -227,13 +237,21 @@ impl NetworkNode {
     }
 
     pub fn relay_endpoint(&self) -> Option<String> {
-        self.storage.get_setting("relay_addr").ok().flatten()
+        let saved = self
+            .storage
+            .get_setting("relay_addr")
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        Some(saved.unwrap_or_else(|| DEFAULT_RELAY_URL.to_string()))
     }
 
     pub async fn set_relay_endpoint(&self, endpoint: Option<&str>) -> Result<Option<SocketAddr>> {
         let cleaned = endpoint.map(str::trim).filter(|s| !s.is_empty());
+        let effective = cleaned.unwrap_or(DEFAULT_RELAY_URL);
         let resolved = if let Some(rc) = self.relay_client.read().await.as_ref() {
-            rc.set_relay_endpoint(cleaned).await?
+            rc.set_relay_endpoint(Some(effective)).await?
         } else {
             None
         };

@@ -3,7 +3,9 @@ package dev.voidsynkro.synkro.service
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -159,8 +161,14 @@ class AndroidNsdDiscovery(
             ?.takeIf { it.isNotEmpty() } ?: "unknown"
         val proto = attrs["proto"]?.let { String(it, StandardCharsets.UTF_8).trim().toUIntOrNull() } ?: 1u
 
-        val host = info.host ?: return
-        val rawIp = host.hostAddress ?: return
+        val host: InetAddress? = if (Build.VERSION.SDK_INT >= 34) {
+            info.hostAddresses.firstOrNull { it is Inet4Address }
+                ?: info.hostAddresses.firstOrNull()
+                ?: info.host
+        } else {
+            info.host
+        }
+        val rawIp = host?.hostAddress ?: return
         val port = info.port
         if (port <= 0) return
 

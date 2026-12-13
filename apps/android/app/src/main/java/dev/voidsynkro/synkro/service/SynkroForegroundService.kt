@@ -1004,12 +1004,21 @@ class SynkroForegroundService : Service(), SynkroEventListener {
     private fun registerNetworkMonitor() {
         val connMgr = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         var lastHadWifi: Boolean? = null
+        var lastNetworkId: String? = connMgr.activeNetwork?.toString()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                val netId = network.toString()
+                if (netId == lastNetworkId) {
+                    return
+                }
+                lastNetworkId = netId
                 handleNetworkTransition(connMgr, network)
             }
 
             override fun onLost(network: Network) {
+                if (network.toString() == lastNetworkId) {
+                    lastNetworkId = null
+                }
                 scope.launch {
                     runCatching { controller?.onNetworkChanged() }
                     refreshState()
@@ -1032,6 +1041,7 @@ class SynkroForegroundService : Service(), SynkroEventListener {
                         acquireMulticastLock()
                         runCatching {
                             nsdDiscovery?.stop()
+                            delay(450)
                             nsdDiscovery?.start()
                         }
                     }
