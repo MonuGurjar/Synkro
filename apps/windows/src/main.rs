@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use eframe::egui;
+use egui_software_backend::{SoftwareBackend, SoftwareBackendAppConfiguration};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -111,7 +111,7 @@ fn default_host_name() -> String {
 }
 
 impl SynkroWindowsApp {
-    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(_ctx: egui::Context) -> Self {
         let rt = Runtime::new().expect("tokio runtime");
         let data_dir = default_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
@@ -334,9 +334,10 @@ impl SynkroWindowsApp {
     }
 }
 
-impl eframe::App for SynkroWindowsApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+impl egui_software_backend::App for SynkroWindowsApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _backend: &mut SoftwareBackend) {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(500));
 
         let trusted = self.trusted_peers();
         if self.selected_peer_id.is_empty()
@@ -348,7 +349,7 @@ impl eframe::App for SynkroWindowsApp {
             }
         }
 
-        egui::TopBottomPanel::top("top_nav").show(ctx, |ui| {
+        egui::TopBottomPanel::top("top_nav").show_inside(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("SYNKRO");
                 ui.separator();
@@ -361,7 +362,7 @@ impl eframe::App for SynkroWindowsApp {
             });
         });
 
-        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("status_bar").show_inside(ui, |ui| {
             if let Ok(st) = self.state.lock() {
                 ui.horizontal(|ui| {
                     ui.label(format!("Status: {}", st.last_status));
@@ -372,7 +373,7 @@ impl eframe::App for SynkroWindowsApp {
             }
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show_inside(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 // Pending pairing banner
                 let pending = self
@@ -674,7 +675,8 @@ impl eframe::App for SynkroWindowsApp {
                                     ui.painter().rect_stroke(
                                         resp.rect,
                                         8.0,
-                                        egui::Stroke::new(1.0, egui::Color32::GRAY),
+                                        egui::Stroke::new(1.0_f32, egui::Color32::GRAY),
+                                        egui::StrokeKind::Inside,
                                     );
                                     if resp.dragged() {
                                         let delta = resp.drag_delta();
@@ -851,22 +853,14 @@ impl eframe::App for SynkroWindowsApp {
     }
 }
 
-fn main() -> eframe::Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([960.0, 680.0])
-            .with_title("SYNKRO"),
-        ..Default::default()
-    };
-    let res = eframe::run_native(
-        "SYNKRO",
-        options,
-        Box::new(|cc| Ok(Box::new(SynkroWindowsApp::new(cc)))),
-    );
-    if let Err(ref e) = res {
+fn main() {
+    let settings = SoftwareBackendAppConfiguration::new()
+        .inner_size(Some(egui::vec2(960.0, 680.0)))
+        .title(Some("SYNKRO".to_string()));
+
+    if let Err(e) = egui_software_backend::run_app_with_software_backend(settings, SynkroWindowsApp::new) {
         let log_dir = default_data_dir();
         let _ = std::fs::create_dir_all(&log_dir);
-        let _ = std::fs::write(log_dir.join("ui.log"), format!("eframe error: {e}\n"));
+        let _ = std::fs::write(log_dir.join("ui.log"), format!("software backend error: {e:?}\n"));
     }
-    res
 }

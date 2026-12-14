@@ -18,5 +18,6 @@ synkro-control = { path = "../../crates/synkro-control" }
 synkro-automation = { path = "../../crates/synkro-automation" }
 tokio = { workspace = true }
 serde_json = { workspace = true }
-eframe = { version = "0.29", default-features = false, features = ["wgpu", "default_fonts"] }
+egui = "0.34"
+egui_software_backend = "0.0.3"
 rfd = "0.15"
