@@ -685,6 +685,7 @@ struct LinuxControlExecutor {
     vinput: std::sync::Mutex<Option<uinput::VirtualInput>>,
 }
 
+#[cfg(target_os = "linux")]
 impl LinuxControlExecutor {
     fn new() -> Self {
         Self {
@@ -703,6 +704,7 @@ impl LinuxControlExecutor {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl RemoteActionExecutor for LinuxControlExecutor {
     fn execute(&self, action_type: &str, target_arg: &str) -> synkro_core::Result<String> {
         if std::env::var_os("DISPLAY").is_none() || std::env::var_os("WAYLAND_DISPLAY").is_none() {
