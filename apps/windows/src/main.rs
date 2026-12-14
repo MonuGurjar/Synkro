@@ -858,9 +858,15 @@ fn main() -> eframe::Result<()> {
             .with_title("SYNKRO"),
         ..Default::default()
     };
-    eframe::run_native(
+    let res = eframe::run_native(
         "SYNKRO",
         options,
         Box::new(|cc| Ok(Box::new(SynkroWindowsApp::new(cc)))),
-    )
+    );
+    if let Err(ref e) = res {
+        let log_dir = default_data_dir();
+        let _ = std::fs::create_dir_all(&log_dir);
+        let _ = std::fs::write(log_dir.join("ui.log"), format!("eframe error: {e}\n"));
+    }
+    res
 }
