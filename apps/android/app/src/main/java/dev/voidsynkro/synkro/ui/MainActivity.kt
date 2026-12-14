@@ -401,9 +401,11 @@ fun SynkroAppShell(
                         onRequestPermissions = onRequestPermissions,
                     )
                     1 -> NearbyScreen(
+                        localDeviceId = nodeInfo?.deviceId.orEmpty(),
                         discoveredPeers = discoveredPeers,
                         trustedPeers = trustedPeers,
                         onPairAddr = { addr -> service.pairWithAddr(addr) },
+                        onPairViaRelay = { id -> service.pairViaRelay(id) },
                         onConnectTrusted = { id, addr -> service.connectTrusted(id, addr) },
                         onOpenDetail = { id -> selectedDeviceId = id },
                         onOpenControls = { id ->

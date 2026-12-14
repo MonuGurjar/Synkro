@@ -62,6 +62,7 @@ class AndroidNsdDiscovery(
             setAttribute("name", localDisplayName)
             setAttribute("platform", "android")
             setAttribute("proto", "1")
+            setAttribute("proto_ver", "1")
         }
 
         val listener = object : NsdManager.RegistrationListener {

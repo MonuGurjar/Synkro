@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
@@ -94,7 +95,10 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         private const val CHANNEL_ID = "synkro_node_channel"
         private const val PEER_NOTIF_CHANNEL_ID = "synkro_peer_notifications"
         private const val BOOT_NOTIF_CHANNEL_ID = "synkro_system_boot"
+        private const val PAIRING_NOTIF_CHANNEL_ID = "synkro_pairing_requests"
         private const val NOTIFICATION_ID = 1001
+        private const val PAIRING_NOTIFICATION_ID = 1003
+        private const val SYNKRO_ACCENT_COLOR = 0xFF00513B.toInt()
         private const val DEFAULT_PORT: UShort = 51001u
         private const val PREFS_NAME = "synkro_prefs"
         private const val KEY_AUTO_CLIPBOARD = "auto_clipboard_sync"
@@ -105,6 +109,10 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         const val ACTION_SEND_CLIPBOARD = "dev.voidsynkro.synkro.action.SEND_CLIPBOARD"
         const val ACTION_RING_PEER = "dev.voidsynkro.synkro.action.RING_PEER"
         const val ACTION_TOGGLE_PAUSE = "dev.voidsynkro.synkro.action.TOGGLE_PAUSE"
+        const val ACTION_APPROVE_PAIRING = "dev.voidsynkro.synkro.action.APPROVE_PAIRING"
+        const val ACTION_REJECT_PAIRING = "dev.voidsynkro.synkro.action.REJECT_PAIRING"
+        const val EXTRA_SESSION_ID = "session_id"
+        const val EXTRA_SHORT_CODE = "short_code"
     }
 
     inner class LocalBinder : Binder() {
@@ -247,6 +255,19 @@ class SynkroForegroundService : Service(), SynkroEventListener {
             }
             ACTION_TOGGLE_PAUSE -> {
                 setPaused(!_paused.value)
+            }
+            ACTION_APPROVE_PAIRING -> {
+                val sid = intent?.getStringExtra(EXTRA_SESSION_ID).orEmpty()
+                val code = intent?.getStringExtra(EXTRA_SHORT_CODE).orEmpty()
+                if (sid.isNotEmpty() && code.isNotEmpty()) {
+                    approvePairing(sid, code)
+                }
+            }
+            ACTION_REJECT_PAIRING -> {
+                val sid = intent?.getStringExtra(EXTRA_SESSION_ID).orEmpty()
+                if (sid.isNotEmpty()) {
+                    rejectPairing(sid)
+                }
             }
         }
         return START_STICKY
@@ -405,12 +426,25 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         }
     }
 
+    fun pairViaRelay(deviceId: String) {
+        val ctrl = controller ?: return
+        scope.launch {
+            runCatching {
+                val handle = ctrl.pairViaRelay(deviceId.trim())
+                _outgoingPairing.value = handle
+            }.onFailure {
+                _toastEvents.tryEmit("Relay pairing failed: ${it.message}" to true)
+            }
+        }
+    }
+
     fun clearOutgoingPairing() {
         _outgoingPairing.value = null
     }
 
     fun approvePairing(sessionId: String, shortCode: String) {
         val ctrl = controller ?: return
+        cancelPairingNotification()
         scope.launch {
             runCatching {
                 ctrl.approvePairing(sessionId, shortCode)
@@ -424,6 +458,7 @@ class SynkroForegroundService : Service(), SynkroEventListener {
 
     fun rejectPairing(sessionId: String, reason: String = "rejected by user") {
         val ctrl = controller ?: return
+        cancelPairingNotification()
         scope.launch {
             runCatching {
                 ctrl.rejectPairing(sessionId, reason)
@@ -783,9 +818,11 @@ class SynkroForegroundService : Service(), SynkroEventListener {
             shortCode = shortCode
         )
         appendDiagnostic("info", "Incoming pairing from $peerName (code $shortCode)")
+        postPairingNotification(sessionId, peerName, shortCode)
     }
 
     override fun onPairingCompleted(peerDeviceId: String, peerName: String) {
+        cancelPairingNotification()
         _outgoingPairing.value = null
         _pendingIncomingPairing.value = null
         _toastEvents.tryEmit("Paired with $peerName" to false)
@@ -832,6 +869,7 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         val offer = PendingFileOffer(transferId, peerDeviceId, fileName, totalBytes, sha256Hex)
         _pendingFileOffers.value = listOf(offer) + _pendingFileOffers.value
         _toastEvents.tryEmit("Incoming file: $fileName" to false)
+        postPeerNotification("File Transfer", "Incoming file: $fileName", "Tap to accept or reject in SYNKRO")
         refreshState()
     }
 
@@ -1308,7 +1346,63 @@ class SynkroForegroundService : Service(), SynkroEventListener {
                 description = "High-priority alerts when your Linux system boots and comes online"
             }
             nm.createNotificationChannel(bootChannel)
+
+            val pairingChannel = NotificationChannel(
+                PAIRING_NOTIF_CHANNEL_ID,
+                "Pairing Requests",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Incoming device pairing requests with verification code"
+            }
+            nm.createNotificationChannel(pairingChannel)
         }
+    }
+
+    private fun postPairingNotification(sessionId: String, peerName: String, shortCode: String) {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this, 20, openIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val approveIntent = Intent(this, SynkroForegroundService::class.java).apply {
+            action = ACTION_APPROVE_PAIRING
+            putExtra(EXTRA_SESSION_ID, sessionId)
+            putExtra(EXTRA_SHORT_CODE, shortCode)
+        }
+        val approvePending = PendingIntent.getService(
+            this, 21, approveIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val rejectIntent = Intent(this, SynkroForegroundService::class.java).apply {
+            action = ACTION_REJECT_PAIRING
+            putExtra(EXTRA_SESSION_ID, sessionId)
+        }
+        val rejectPending = PendingIntent.getService(
+            this, 22, rejectIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = NotificationCompat.Builder(this, PAIRING_NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_synkro_notification)
+            .setColor(SYNKRO_ACCENT_COLOR)
+            .setContentTitle("Pairing Request from $peerName")
+            .setContentText("Verification Code: $shortCode")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$peerName wants to pair with this device.\nVerification Code: $shortCode")
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .addAction(0, "Approve", approvePending)
+            .addAction(0, "Reject", rejectPending)
+            .build()
+        val nm = getSystemService(NotificationManager::class.java)
+        runCatching { nm.notify(PAIRING_NOTIFICATION_ID, notif) }
+    }
+
+    private fun cancelPairingNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        runCatching { nm.cancel(PAIRING_NOTIFICATION_ID) }
     }
 
     private fun postSystemBootNotification(title: String, body: String) {
@@ -1318,7 +1412,8 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         )
         val clipPending = serviceActionPendingIntent(ACTION_SEND_CLIPBOARD, 13)
         val notif = NotificationCompat.Builder(this, BOOT_NOTIF_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_synkro_notification)
+            .setColor(SYNKRO_ACCENT_COLOR)
             .setContentTitle(title)
             .setContentText(body.ifEmpty { "System is online and ready." })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifEmpty { "System is online and ready." }))
@@ -1339,7 +1434,8 @@ class SynkroForegroundService : Service(), SynkroEventListener {
             this, 10, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notif = NotificationCompat.Builder(this, PEER_NOTIF_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_synkro_notification)
+            .setColor(SYNKRO_ACCENT_COLOR)
             .setContentTitle("$appName • $title")
             .setContentText(body.ifEmpty { title })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifEmpty { title }))
@@ -1387,13 +1483,21 @@ class SynkroForegroundService : Service(), SynkroEventListener {
         val title = when {
             _paused.value -> "SYNKRO Paused"
             onlineCount > 0 -> "SYNKRO • $onlineCount Device Connected"
-            else -> "SYNKRO Background Active"
+            else -> "SYNKRO Mesh Active"
         }
         val pauseLabel = if (_paused.value) "Resume" else "Pause"
+        val largeIcon = runCatching {
+            BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher_round)
+        }.getOrNull()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSubText(nodeInfo.value?.displayName ?: "Android")
+            .setSmallIcon(R.drawable.ic_synkro_notification)
+            .setLargeIcon(largeIcon)
+            .setColor(SYNKRO_ACCENT_COLOR)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)

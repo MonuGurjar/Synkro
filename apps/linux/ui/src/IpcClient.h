@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE void connectToDaemon();
     Q_INVOKABLE void refreshAll();
     Q_INVOKABLE void pairWithAddr(const QString &addr);
+    Q_INVOKABLE void pairViaRelay(const QString &deviceId);
     Q_INVOKABLE void approvePairing(const QString &sessionId, const QString &shortCode);
     Q_INVOKABLE void rejectPairing(const QString &sessionId, const QString &reason = QStringLiteral("rejected by user"));
     Q_INVOKABLE void connectTrusted(const QString &deviceId, const QString &addr);

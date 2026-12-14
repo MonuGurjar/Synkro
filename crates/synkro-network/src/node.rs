@@ -831,8 +831,13 @@ impl NetworkNode {
         let connecting = endpoint
             .connect_with(client_config, addr, "synkro.local")
             .map_err(|e| SynkroError::Network(format!("connect error: {e}")))?;
-        let conn = connecting
+        let conn = tokio::time::timeout(Duration::from_secs(6), connecting)
             .await
+            .map_err(|_| {
+                SynkroError::Network(format!(
+                    "connection timed out (peer unreachable at {addr})"
+                ))
+            })?
             .map_err(|e| SynkroError::Network(format!("mTLS handshake failed: {e}")))?;
 
         let peer_id = peer_device_id_from_connection(&conn)?;
@@ -1021,8 +1026,13 @@ impl NetworkNode {
         let connecting = endpoint
             .connect_with(client_config, addr, "synkro.local")
             .map_err(|e| SynkroError::Network(format!("connect error: {e}")))?;
-        let conn = connecting
+        let conn = tokio::time::timeout(Duration::from_secs(6), connecting)
             .await
+            .map_err(|_| {
+                SynkroError::Network(format!(
+                    "connection timed out (peer unreachable at {addr})"
+                ))
+            })?
             .map_err(|e| SynkroError::Network(format!("mTLS handshake failed: {e}")))?;
 
         let (mut send, mut recv) = conn

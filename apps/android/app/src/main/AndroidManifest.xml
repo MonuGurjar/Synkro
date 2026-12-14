@@ -87,7 +87,7 @@
         <service
             android:name=".service.SynkroTileService"
             android:exported="true"
-            android:icon="@android:drawable/stat_sys_data_bluetooth"
+            android:icon="@drawable/ic_synkro_notification"
             android:label="SYNKRO Clip"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

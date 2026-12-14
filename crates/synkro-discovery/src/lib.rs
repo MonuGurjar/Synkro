@@ -48,16 +48,29 @@ impl DiscoveryService {
             ("proto_ver", &SKP_VERSION_1.to_string()),
         ];
 
-        let service_info = ServiceInfo::new(
-            SYNKRO_MDNS_SERVICE_TYPE,
-            &instance_name,
-            &host_name,
-            "",
-            port,
-            &properties[..],
-        )
-        .map_err(|e| SynkroError::Discovery(format!("invalid mDNS ServiceInfo: {e}")))?
-        .enable_addr_auto();
+        let primary_ip = primary_outbound_ipv4().map(|ip| ip.to_string());
+        let service_info = if let Some(ip_str) = primary_ip.as_deref() {
+            ServiceInfo::new(
+                SYNKRO_MDNS_SERVICE_TYPE,
+                &instance_name,
+                &host_name,
+                ip_str,
+                port,
+                &properties[..],
+            )
+            .map_err(|e| SynkroError::Discovery(format!("invalid mDNS ServiceInfo: {e}")))?
+        } else {
+            ServiceInfo::new(
+                SYNKRO_MDNS_SERVICE_TYPE,
+                &instance_name,
+                &host_name,
+                "",
+                port,
+                &properties[..],
+            )
+            .map_err(|e| SynkroError::Discovery(format!("invalid mDNS ServiceInfo: {e}")))?
+            .enable_addr_auto()
+        };
 
         let fullname = service_info.get_fullname().to_string();
         self.daemon
@@ -89,10 +102,21 @@ impl DiscoveryService {
                             if peer.device_id == local_id {
                                 continue;
                             }
-                            if let Ok(mut map) = peers.lock() {
+                            let changed = if let Ok(mut map) = peers.lock() {
+                                let is_same = map.get(&peer.device_id).is_some_and(|existing| {
+                                    existing.display_name == peer.display_name
+                                        && existing.platform == peer.platform
+                                        && existing.protocol_version == peer.protocol_version
+                                        && existing.addrs == peer.addrs
+                                });
                                 map.insert(peer.device_id.clone(), peer.clone());
+                                !is_same
+                            } else {
+                                true
+                            };
+                            if changed {
+                                events.publish(NodeEvent::PeerDiscovered(peer));
                             }
-                            events.publish(NodeEvent::PeerDiscovered(peer));
                         }
                     }
                     ServiceEvent::ServiceRemoved(_ty, fullname) => {
@@ -190,11 +214,8 @@ fn parse_service_info(info: &ServiceInfo) -> Option<DiscoveredPeerInfo> {
         .map(|ip| SocketAddr::new(*ip, port))
         .collect();
 
-    // Prefer IPv4 addresses first for predictable local LAN connectivity.
-    addrs.sort_by_key(|a| match a.ip() {
-        IpAddr::V4(_) => 0,
-        IpAddr::V6(_) => 1,
-    });
+    // Prefer real LAN IPv4 addresses first, then other IPv4, virtual bridges, and IPv6 last.
+    addrs.sort_by_key(|a| lan_addr_priority(&a.ip()));
 
     if addrs.is_empty() {
         return None;
@@ -207,6 +228,40 @@ fn parse_service_info(info: &ServiceInfo) -> Option<DiscoveredPeerInfo> {
         protocol_version,
         addrs,
     })
+}
+
+fn primary_outbound_ipv4() -> Option<std::net::Ipv4Addr> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("8.8.8.8:80").ok()?;
+    match sock.local_addr().ok()?.ip() {
+        IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_unspecified() => Some(v4),
+        _ => None,
+    }
+}
+
+fn lan_addr_priority(ip: &IpAddr) -> u8 {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            if v4.is_loopback() || (o[0] == 169 && o[1] == 254) {
+                3
+            } else if (o[0] == 172 && o[1] == 17) || (o[0] == 192 && o[1] == 168 && o[2] == 122) {
+                // Common Docker / libvirt virtual bridge subnets
+                2
+            } else if (o[0] == 192 && o[1] == 168) || o[0] == 10 {
+                0
+            } else {
+                1
+            }
+        }
+        IpAddr::V6(v6) => {
+            if (v6.segments()[0] & 0xffc0) == 0xfe80 {
+                5
+            } else {
+                4
+            }
+        }
+    }
 }
 
 #[cfg(test)]

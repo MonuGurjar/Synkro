@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -46,6 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,9 +61,11 @@ import uniffi.synkro_ffi.SynkroTrustedPeer
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NearbyScreen(
+    localDeviceId: String = "",
     discoveredPeers: List<SynkroDiscoveredPeer>,
     trustedPeers: List<SynkroTrustedPeer>,
     onPairAddr: (String) -> Unit,
+    onPairViaRelay: (String) -> Unit = {},
     onConnectTrusted: (String, String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenControls: (String) -> Unit,
@@ -67,6 +73,8 @@ fun NearbyScreen(
     onRefresh: () -> Unit,
 ) {
     var manualAddr by remember { mutableStateOf("") }
+    var relayDeviceId by remember { mutableStateOf("") }
+    val clipboardManager = LocalClipboardManager.current
 
     // Filter out already paired/connected devices from Available Nearby so they never show twice
     val trustedIds = remember(trustedPeers) {
@@ -385,6 +393,82 @@ fun NearbyScreen(
                             modifier = Modifier.synkroTapScale(enabled = manualAddr.isNotBlank()),
                         ) {
                             Icon(Icons.Rounded.AddLink, null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Pair")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Online Relay Pair Card (works across any network)
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Pair Online via Relay",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (localDeviceId.isNotEmpty()) {
+                            FilledTonalButton(
+                                onClick = { clipboardManager.setText(AnnotatedString(localDeviceId)) },
+                                shape = CircleShape,
+                                modifier = Modifier.synkroTapScale(),
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(14.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("Copy My ID", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    if (localDeviceId.isNotEmpty()) {
+                        Text(
+                            text = "My ID: $localDeviceId",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = relayDeviceId,
+                            onValueChange = { relayDeviceId = it },
+                            placeholder = { Text("64-char hex Device ID") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                val trimmed = relayDeviceId.trim()
+                                if (trimmed.length == 64) {
+                                    onPairViaRelay(trimmed)
+                                }
+                            },
+                            enabled = relayDeviceId.trim().length == 64,
+                            shape = CircleShape,
+                            modifier = Modifier.synkroTapScale(enabled = relayDeviceId.trim().length == 64),
+                        ) {
+                            Icon(Icons.Rounded.Link, null, Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
                             Text("Pair")
                         }

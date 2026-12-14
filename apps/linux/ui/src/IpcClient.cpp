@@ -269,6 +269,19 @@ void IpcClient::pairWithAddr(const QString &addr) {
     });
 }
 
+void IpcClient::pairViaRelay(const QString &deviceId) {
+    QJsonObject params;
+    params.insert(QStringLiteral("device_id"), deviceId.trimmed());
+    callRpc(QStringLiteral("pair_via_relay"), params, [this](const QJsonValue &res, const QString &err) {
+        if (!err.isEmpty()) {
+            emit toastMessage(QStringLiteral("Relay pairing failed: %1").arg(err), true);
+            return;
+        }
+        m_outgoingPairing = res.toObject().toVariantMap();
+        emit outgoingPairingChanged();
+    });
+}
+
 void IpcClient::approvePairing(const QString &sessionId, const QString &shortCode) {
     QJsonObject params;
     params.insert(QStringLiteral("session_id"), sessionId);

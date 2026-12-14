@@ -28,6 +28,20 @@ ScrollView {
         return out
     }
 
+    function bestAddr(addrs) {
+        if (!addrs || addrs.length === 0) return ""
+        for (var i = 0; i < addrs.length; i++) {
+            var a = addrs[i]
+            if (a.indexOf("[") !== 0 && a.indexOf("172.17.") !== 0 && a.indexOf("192.168.122.") !== 0) {
+                return a
+            }
+        }
+        for (var j = 0; j < addrs.length; j++) {
+            if (addrs[j].indexOf("[") !== 0) return addrs[j]
+        }
+        return addrs[0]
+    }
+
     function selectedPeer() {
         for (var i = 0; i < ipc.trustedPeers.length; i++) {
             if (ipc.trustedPeers[i].device_id === view.selectedDeviceId) {
@@ -303,7 +317,7 @@ ScrollView {
                         }
                         Label {
                             text: (modelData.platform || "unknown") + " • " +
-                                  (modelData.addrs && modelData.addrs.length > 0 ? modelData.addrs[0] : "resolving...")
+                                  (view.bestAddr(modelData.addrs) !== "" ? view.bestAddr(modelData.addrs) : "resolving...")
                             color: root.textMuted
                             font.pixelSize: 12
                         }
@@ -311,12 +325,12 @@ ScrollView {
 
                     SynkroButton {
                         text: "Pair"
-                        enabled: modelData.addrs && modelData.addrs.length > 0
+                        enabled: view.bestAddr(modelData.addrs) !== ""
                         bgColor: root.accent
                         textColor: "#003828"
                         fontBold: true
                         hPad: 18
-                        onClicked: ipc.pairWithAddr(modelData.addrs[0])
+                        onClicked: ipc.pairWithAddr(view.bestAddr(modelData.addrs))
                     }
                 }
             }
@@ -370,6 +384,84 @@ ScrollView {
                             if (addr.indexOf(":") === -1) addr += ":51001"
                             ipc.pairWithAddr(addr)
                         }
+                    }
+                }
+            }
+        }
+
+        // Online Relay Pairing Card (works across any network)
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            implicitHeight: relayPairCol.implicitHeight + 32
+            radius: 24
+            color: root.bgCard
+
+            ColumnLayout {
+                id: relayPairCol
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: "Pair Online via Relay (Device ID)"
+                        color: root.textPrimary
+                        font.pixelSize: 14
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                    SynkroButton {
+                        text: "Copy My ID"
+                        enabled: (ipc.nodeInfo.device_id || "") !== ""
+                        bgColor: root.bgElevated
+                        textColor: root.textPrimary
+                        vPad: 4
+                        hPad: 10
+                        onClicked: {
+                            ipc.copyToClipboard(ipc.nodeInfo.device_id || "")
+                            root.toastText = "Copied your Device ID to clipboard"
+                            root.toastIsError = false
+                        }
+                    }
+                }
+
+                Label {
+                    text: "My ID: " + (ipc.nodeInfo.device_id || "loading...")
+                    color: root.textMuted
+                    font.family: "monospace"
+                    font.pixelSize: 11
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    TextField {
+                        id: relayIdField
+                        Layout.fillWidth: true
+                        placeholderText: "64-char hex Device ID from Android / Windows"
+                        color: root.textPrimary
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        background: Rectangle {
+                            radius: 16
+                            color: root.bgElevated
+                            border.width: 1
+                            border.color: root.borderSubtle
+                        }
+                    }
+                    SynkroButton {
+                        text: "Pair Online"
+                        enabled: relayIdField.text.trim().length === 64
+                        bgColor: enabled ? root.accent : root.bgElevated
+                        textColor: enabled ? "#003828" : root.textMuted
+                        fontBold: true
+                        hPad: 16
+                        onClicked: ipc.pairViaRelay(relayIdField.text.trim())
                     }
                 }
             }
