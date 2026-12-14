@@ -113,6 +113,7 @@ fn default_host_name() -> String {
 impl SynkroWindowsApp {
     fn new(_ctx: egui::Context) -> Self {
         let rt = Runtime::new().expect("tokio runtime");
+        let _rt_guard = rt.enter();
         let data_dir = default_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
         let display_name = default_host_name();
